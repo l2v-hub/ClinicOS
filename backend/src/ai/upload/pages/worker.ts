@@ -1,3 +1,11 @@
+import {
+  clinicalExcerptSchema,
+  clinicalInstructions,
+  numberedPages,
+  readClinicalExcerpts,
+  reconcileClinicalExcerpts,
+  type ClinicalExcerpt,
+} from './clinical-review.js';
 import { randomUUID } from 'node:crypto';
 import { prisma } from '../../../lib/prisma.js';
 import { classifyImportFailure, requireOcrText } from '../import-failure.js';
@@ -16,7 +24,12 @@ import { createPageReader } from './pdf.js';
 import { validateExtraction } from '../../extraction-validate.js';
 import { joinPagesWithoutFurniture, pageOffsets } from '../../sections/page-furniture.js';
 import { executeRuntimeUnit, type RuntimeContext, type RuntimeUnit } from './runtime.js';
-import { assembleResult, buildGroupResult, type GroupResult } from './results.js';
+import {
+  applyClinicalReview,
+  assembleResult,
+  buildGroupResult,
+  type GroupResult,
+} from './results.js';
 import { reviewHash } from './review.js';
 const LEASE_MS = 60000;
 export class SupersededRun extends Error {}
@@ -160,7 +173,7 @@ export async function runClaimedPageJob(
     make: () => Promise<
       Omit<RuntimeUnit, 'runtimeJobId' | 'runtimeAttempt' | 'externalId' | 'inputHash'>
     >,
-    validate: (value: unknown, model: string) => unknown,
+    validate: (value: unknown, model: string) => unknown | Promise<unknown>,
   ) {
     const unique = { jobId, kind, unitKey: key, inputHash };
     const previous = await prisma.importProcessingUnit.findUnique({
@@ -198,7 +211,7 @@ export async function runClaimedPageJob(
         options.pollMs,
         runtime,
       );
-      const result = validate(response.data, response.model);
+      const result = await validate(response.data, response.model);
       await fenced(async (tx) => {
         await tx.importProcessingUnit.update({
           where: { jobId_kind_unitKey_inputHash: unique },
@@ -301,18 +314,88 @@ export async function runClaimedPageJob(
           schema: cfg.schema,
           prompt: `${cfg.prompt}\n\nTESTO DELLA LETTERA, PAGINE IN ORDINE:\n${modelText}`,
         }),
-        (raw, model) => {
+        async (raw, model) => {
           if (!validateExtraction(raw).valid)
             throw new ImportSessionError(
               422,
               'extraction_schema',
               'I dati estratti non rispettano il formato clinico previsto. Verifica la lettera.',
             );
-          return buildGroupResult(m, g.id, inputHash, rawText, raw, model, offsets);
+          const group = buildGroupResult(m, g.id, inputHash, rawText, raw, model, offsets);
+          if (!cfg.clinicalReview) return group;
+          const source = numberedPages(pageTexts);
+          const interpretation = (await unit(
+            'extraction',
+            `${g.id}:clinical-interpretation`,
+            inputHash,
+            async () => ({
+              mode: 'extraction',
+              files: [],
+              schema: clinicalExcerptSchema,
+              prompt: `${clinicalInstructions}
+PAGINE:
+${source}`,
+            }),
+            (value) => readClinicalExcerpts(value, pageTexts),
+          )) as ClinicalExcerpt[] | null;
+          if (!interpretation)
+            throw new ImportSessionError(
+              422,
+              'clinical_interpretation',
+              'Interpretazione clinica da ripetere.',
+            );
+          const maxOriginalBytes = 24_000_000;
+          const originalFiles: RuntimeUnit['files'] = [];
+          let originalBytes = 0;
+          for (const [index, page] of pages.entries()) {
+            const document = job.documents.find((d) => d.id === page.documentId);
+            if (!document) break;
+            const data = await readPage(document, page.sourcePageNumber);
+            originalBytes += data.byteLength;
+            if (originalBytes > maxOriginalBytes) break;
+            originalFiles.push({
+              filename: `pagina-${index + 1}.${document.mimeType === 'application/pdf' ? 'pdf' : document.mimeType === 'image/png' ? 'png' : 'jpg'}`,
+              mime_type: document.mimeType,
+              content_base64: data.toString('base64'),
+              sort_order: index,
+            });
+          }
+          const comparedOriginal = originalFiles.length === pages.length;
+          const review = (await unit(
+            'extraction',
+            `${g.id}:clinical-verification`,
+            hash([inputHash, interpretation]),
+            async () => ({
+              mode: 'verification',
+              files: comparedOriginal ? originalFiles : [],
+              schema: clinicalExcerptSchema,
+              prompt: `Sei il verificatore indipendente dell’importazione. Confronta anche gli allegati originali quando presenti, in ordine di pagina. Se un dato nell’originale non ha un estratto OCR verificabile, usa la categoria uncertain e cita il frammento OCR disponibile. Ricontrolla tutte le pagine e cerca omissioni, classificazioni errate e scale spezzate. Restituisci l’inventario completo corretto.
+${clinicalInstructions}
+PAGINE:
+${source}
+PROPOSTA DA VERIFICARE:
+${JSON.stringify(interpretation)}`,
+            }),
+            (value, verifiedModel) =>
+              reconcileClinicalExcerpts(
+                interpretation,
+                readClinicalExcerpts(value, pageTexts),
+                verifiedModel,
+                comparedOriginal,
+              ),
+          )) as GroupResult['clinicalReview'] | null;
+          if (!review)
+            throw new ImportSessionError(
+              422,
+              'clinical_verification',
+              'Verifica clinica da ripetere.',
+            );
+          return applyClinicalReview(group, review);
         },
       );
       if (!result) return null;
       const cached = result as GroupResult;
+      if (cached.clinicalReview) return cached;
       return buildGroupResult(
         m,
         g.id,

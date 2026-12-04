@@ -3,7 +3,7 @@ import { ImportSessionError, object, type Json } from './model.js';
 export type RuntimeUnit = {
   externalId: string;
   inputHash: string;
-  mode: 'ocr' | 'extraction';
+  mode: 'ocr' | 'extraction' | 'verification';
   files: Array<{ filename: string; mime_type: string; content_base64: string; sort_order: number }>;
   schema: unknown;
   prompt: string;
