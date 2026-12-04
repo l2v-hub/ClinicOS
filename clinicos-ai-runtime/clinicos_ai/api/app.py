@@ -49,7 +49,9 @@ from ..domain.contracts import (
 from .job_control import can_retry, current_attempt, existing_job
 
 _log = logging.getLogger("clinicos_ai.runtime")
-app = FastAPI(title="ClinicOS AI Runtime", version="1.0.0")
+# The runtime logs through Python logging. Disable FastAPI's native log bridge,
+# whose OpenTelemetry call is incompatible with the version brought in by Agno.
+app = FastAPI(title="ClinicOS AI Runtime", version="1.0.0", telemetry={"logs": False})
 _REGISTRY = ModelRegistry()
 _JOBS: dict[str, dict] = {}
 _JOB_KEYS: dict[str, str] = {}
