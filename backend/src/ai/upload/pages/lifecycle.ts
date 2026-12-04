@@ -92,9 +92,14 @@ export async function processPages(jobId: string, body: unknown, retry = false) 
           'La sessione non richiede un nuovo tentativo',
         );
       const keys = [
-        ...(Array.isArray(b.pageIds) ? b.pageIds : []),
-        ...(Array.isArray(b.groupIds) ? b.groupIds : []),
-      ].map((k) => id(k));
+        ...(Array.isArray(b.pageIds) ? b.pageIds.map((page) => id(page)) : []),
+        ...(Array.isArray(b.groupIds)
+          ? b.groupIds.flatMap((group) => {
+              const key = id(group);
+              return [key, `${key}:clinical-interpretation`, `${key}:clinical-verification`];
+            })
+          : []),
+      ];
       const failed = await tx.importProcessingUnit.findMany({
         where: { jobId, status: 'failed', ...(keys.length ? { unitKey: { in: keys } } : {}) },
         select: { id: true, errorCode: true },

@@ -74,6 +74,12 @@ async def run_extraction(registry: ModelRegistry, prompt: str, schema: dict,
         return ExtractionOutput(model=f"{ocr.provider}:{ocr.model}", data={"rawText": text}, warnings=warnings,
                                 finish_reason=finish_reason)
 
+    if mode == "verification":
+        verified = await generate(registry, AIRequest(ModelRole.REASONING, prompt, attachments,
+                                                       schema=schema, purpose="clinical_verification"))
+        return _output(f"{verified.provider}:{verified.model}",
+                       completion_text(verified.text, verified.finish_reason), warnings)
+
     # VISION role, structured: adapters with native structured output receive the JSON Schema;
     # the gateway embeds it in the prompt for the others (contract.generate).
     extracted = await generate(registry, AIRequest(ModelRole.VISION, prompt, attachments, schema=schema,

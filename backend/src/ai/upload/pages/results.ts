@@ -1,3 +1,4 @@
+import type { ClinicalReview } from './clinical-review.js';
 import {
   mergeExtractions,
   type DocResult,
@@ -23,6 +24,7 @@ export type GroupResult = {
   pageOffsets?: number[];
   cleanedRawText: string;
   _sections: unknown;
+  clinicalReview?: ClinicalReview;
 };
 export type ConflictSource = {
   groupId: string;
@@ -105,6 +107,61 @@ export function buildGroupResult(
     _sections: null,
   };
 }
+export function applyClinicalReview(group: GroupResult, review: ClinicalReview): GroupResult {
+  const historical = review.excerpts
+    .filter((item) => item.category === 'home')
+    .map((item) => item.quote);
+  const allergy = review.excerpts.filter((item) => item.category === 'allergy');
+  const absent = review.excerpts.filter((item) => item.category === 'allergy_absent');
+  const cartella = object(group._full.cartella);
+  const normalize = (value: string) =>
+    value.toLocaleLowerCase('it-IT').normalize('NFC').replace(/\s+/gu, ' ');
+  const grounded = Array.isArray(cartella.allergie)
+    ? cartella.allergie
+        .map(object)
+        .filter(
+          (entry) =>
+            typeof entry.allergene === 'string' &&
+            entry.allergene.trim() &&
+            allergy.some((item) =>
+              normalize(item.quote).includes(normalize(String(entry.allergene))),
+            ),
+        )
+    : [];
+  const narratives = group._narrative;
+  return {
+    ...group,
+    clinicalReview: review,
+    // Farmaci da confermare provengono dall’inventario verificato per lettera.
+    _full: { ...group._full, cartella: { ...cartella, farmaci: [], allergie: grounded } },
+    _narrative: {
+      ...narratives,
+      anamnesisText: historical.length
+        ? [narratives.anamnesisText, 'Terapia domiciliare precedente', ...historical]
+            .filter(Boolean)
+            .join('\n\n')
+        : narratives.anamnesisText,
+      allergiesText: [...allergy, ...absent].map((item) => item.quote).join('\n'),
+      allergyStatus:
+        allergy.length && absent.length
+          ? 'conflicting'
+          : allergy.length
+            ? 'present'
+            : review.absenceAgreed
+              ? 'explicitly_absent'
+              : absent.length
+                ? 'unclear'
+                : 'not_documented',
+      warnings: review.needsReview
+        ? [
+            ...narratives.warnings,
+            'Verifica le informazioni cliniche dubbie sulla lettera originale.',
+          ]
+        : narratives.warnings,
+    },
+  };
+}
+
 const LABELS: Record<string, string> = {
   nome: 'Nome',
   cognome: 'Cognome',

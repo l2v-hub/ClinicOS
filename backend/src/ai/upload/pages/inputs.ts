@@ -1,4 +1,9 @@
 import {
+  CLINICAL_REVIEW_VERSION,
+  clinicalExcerptSchema,
+  clinicalInstructions,
+} from './clinical-review.js';
+import {
   loadAiConfig,
   loadIntakeExtractionPrompt,
   loadIntakeExtractionSchema,
@@ -24,7 +29,17 @@ export function extractionConfig() {
   const cfg = loadAiConfig();
   const schema = loadIntakeExtractionSchema();
   const prompt = loadIntakeExtractionPrompt();
-  return { cfg, schema, prompt, digest: hash([schema, prompt, 'group-extraction-v2']) };
+  const clinicalReview = process.env.AI_INTAKE_CLINICAL_REVIEW === 'true';
+  const reviewConfig = clinicalReview
+    ? [CLINICAL_REVIEW_VERSION, clinicalInstructions, clinicalExcerptSchema]
+    : [];
+  return {
+    cfg,
+    schema,
+    prompt,
+    clinicalReview,
+    digest: hash([schema, prompt, 'group-extraction-v2', ...reviewConfig]),
+  };
 }
 export function groupHash(
   m: Manifest,

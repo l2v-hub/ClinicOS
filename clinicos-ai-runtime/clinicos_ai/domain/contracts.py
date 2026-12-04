@@ -55,7 +55,7 @@ class CreateJobRequest(BaseModel):
 class RunRequest(BaseModel):
     # 'extraction' = estrazione+repair col ruolo 'extraction'; 'agent' = agente con tool;
     # 'ocr' = sola trascrizione col ruolo 'ocr' (Document Intelligence: layout + markdown).
-    mode: Literal["extraction", "agent", "ocr"] = "extraction"
+    mode: Literal["extraction", "agent", "ocr", "verification"] = "extraction"
 
 
 class RetryRequest(BaseModel):

@@ -1,3 +1,4 @@
+import { reviewedTherapyRows } from './clinical-review.js';
 import type { DischargeNarrativeDraft } from '../../sections/narrative.js';
 import {
   exactStructuredVariant,
@@ -60,7 +61,7 @@ export function pageDraftNarrative(result: Json): DischargeNarrativeDraft {
         .map((item) => object(selectedValue(result, `cartella.${key}`, item))[valueKey])
         .filter(Boolean)
         .join('\n');
-      if (key === 'allergie')
+      if (key === 'allergie' && !['conflicting', 'unclear'].includes(narrative.allergyStatus))
         narrative.allergyStatus = narrative.allergiesText ? 'present' : 'not_documented';
     }
   }
@@ -130,10 +131,13 @@ export function pageTherapyRows(result: Json): Json[] {
     const groupConflicts = conflicts.filter((c) =>
       c.candidates.some((candidate) => candidate.sources.some((s) => s.groupId === group.groupId)),
     );
-    for (const row of therapySourceInventory(
-      group._narrative as unknown as Record<string, unknown>,
-      object(object(group._full).cartella).farmaci,
-    )) {
+    const inventory = group.clinicalReview
+      ? reviewedTherapyRows(group.clinicalReview)
+      : therapySourceInventory(
+          group._narrative as unknown as Record<string, unknown>,
+          object(object(group._full).cartella).farmaci,
+        );
+    for (const row of inventory) {
       const matches = groupConflicts.filter(
         (c) =>
           c.field === 'cartella.terapie' ||
