@@ -39,6 +39,7 @@ from ..models.errors import RuntimeError_, ErrorKind
 from ..models.env_config import safe_config_summary
 from ..models.providers.base import Attachment
 from ..models.providers.completion import completion_text
+from ..models.providers.decision import choose_team_model, routing_config
 from ..models.registry import ModelRegistry
 from ..domain.contracts import (
     CreateJobRequest, RunRequest, RetryRequest, AssistantPlanRequest, AssistantPlanResponse,
@@ -48,7 +49,9 @@ from ..domain.contracts import (
 from .job_control import can_retry, current_attempt, existing_job
 
 _log = logging.getLogger("clinicos_ai.runtime")
-app = FastAPI(title="ClinicOS AI Runtime", version="1.0.0")
+# The runtime logs through Python logging. Disable FastAPI's native log bridge,
+# whose OpenTelemetry call is incompatible with the version brought in by Agno.
+app = FastAPI(title="ClinicOS AI Runtime", version="1.0.0", telemetry={"logs": False})
 _REGISTRY = ModelRegistry()
 _JOBS: dict[str, dict] = {}
 _JOB_KEYS: dict[str, str] = {}
@@ -246,6 +249,7 @@ def ai_health():
             "roles": {name: {"model": r["model"], "fallback": r["fallback"],
                              "credentialsPresent": r["credentials_present"]} for name, r in s["roles"].items()},
             "aiEnabled": ai_enabled(os.environ),
+            "teamRouting": {"decision": os.environ.get("AI_TEAM_DECISION_MODEL"), "models": routing_config()},
             "stt": {"provider": stt[0], "model": stt[1], "realtime": stt_realtime()} if stt else None,
             "budget": BUDGET.snapshot(os.environ), "cost": COSTS.snapshot(os.environ),
             "errors": errors, "warnings": warnings}
@@ -314,9 +318,10 @@ async def assistant_compose(req: AssistantComposeRequest, authorization: str | N
 
 
 # Milo fase 2: team di agenti (coordinatore + specialisti) con strumenti che leggono dal backend.
-def _team_model_factory():
+def _team_model_factory(model_id: str | None = None):
     """Modello Agno del ruolo 'reasoning' (stessa configurazione del pianificatore)."""
-    built = _REGISTRY.build("reasoning")
+    built = (_REGISTRY.build_override("reasoning", model_id) if model_id
+             else _REGISTRY.build("reasoning"))
     builder = getattr(built.runner, "_build_agent", None)
     if builder is None:
         raise RuntimeError_(ErrorKind.CAPABILITY, "Il modello configurato non supporta il team di agenti")
@@ -332,8 +337,16 @@ async def assistant_team(req: TeamRequest, authorization: str | None = Header(de
     if not ai_enabled(os.environ):
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, {"error": "AI disattivata"})
     try:
-        factory, model = _team_model_factory()
-        out = await run_milo_team(req.model_dump(), factory, timeout_seconds=req.timeoutSeconds)
+        started = time.monotonic()
+        model_id = await choose_team_model(req.question, bool(req.history), req.timeoutSeconds)
+        try:
+            factory, model = _team_model_factory(model_id) if model_id else _team_model_factory()
+        except RuntimeError_:
+            if not model_id:
+                raise
+            factory, model = _team_model_factory()
+        remaining = max(0.001, req.timeoutSeconds - (time.monotonic() - started))
+        out = await run_milo_team(req.model_dump(), factory, timeout_seconds=remaining)
         _log.info("assistant team ok members=%s calls=%d", ",".join(out["members"]), len(out["toolCalls"]))
         return TeamResponse(**out, model=model)
     except RuntimeError_ as ex:
