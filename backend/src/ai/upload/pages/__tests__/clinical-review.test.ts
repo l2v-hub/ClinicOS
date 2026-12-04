@@ -93,3 +93,20 @@ test('a continuation joins a named scale only when both models find the link', (
   assert.equal(split.length, 2);
   assert.equal(split[1].farmacoNome, '');
 });
+
+test('a linked but unassigned scale keeps its bands together without assigning a drug', () => {
+  const first = { category: 'glucose_scale', page: 1, quote: '150-200 mg/dL: 2 UI' } as const;
+  const next = {
+    category: 'glucose_scale',
+    page: 2,
+    continuesFromPage: 1,
+    quote: '201-250 mg/dL: 4 UI',
+  } as const;
+  const rows = reviewedTherapyRows(
+    reconcileClinicalExcerpts([first, next], [first, next], 'test', true),
+  );
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].farmacoNome, '');
+  assert.equal((rows[0].glucoseScale as unknown[]).length, 2);
+  assert.equal(rows[0].stato, 'da_verificare');
+});

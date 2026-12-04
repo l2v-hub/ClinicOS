@@ -208,7 +208,6 @@ export function reviewedTherapyRows(review: ClinicalReview): Json[] {
       ? rows.filter(
           (row) =>
             row.doseMode === 'glucose_scale' &&
-            row.farmacoNome &&
             (row.clinicalEvidence as ClinicalExcerpt[]).at(-1)?.page === item.continuesFromPage,
         )
       : [];
@@ -216,11 +215,20 @@ export function reviewedTherapyRows(review: ClinicalReview): Json[] {
       const row = previous[0];
       const continued = parseTherapyLine(`${row.originalText}\n${item.quote}`);
       if (
-        continued.farmacoNome === row.farmacoNome &&
+        (!row.farmacoNome || continued.farmacoNome === row.farmacoNome) &&
         continued.glucoseScale?.length ===
           (row.glucoseScale as unknown[]).length + parsed.glucoseScale.length
       ) {
         Object.assign(row, continued, {
+          farmacoNome: row.farmacoNome,
+          ...(row.farmacoNome
+            ? {}
+            : {
+                glucoseScaleWarnings: [
+                  'Verifica il farmaco associato, la validità attuale e tutte le fasce sulla lettera.',
+                  ...(continued.glucoseScaleWarnings ?? []),
+                ],
+              }),
           stato: 'da_verificare',
           clinicalEvidence: [...(row.clinicalEvidence as ClinicalExcerpt[]), item],
           importRowKey: hash(['scale', row.importRowKey, item.page, item.quote]),
