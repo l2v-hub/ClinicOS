@@ -101,6 +101,19 @@ class ModelRegistry:
             raise last_err
         raise RuntimeError_(ErrorKind.CONFIG, f"Nessun modello utilizzabile per il ruolo '{role}'")
 
+    def build_override(self, role: str, model_id: str):
+        """Use an explicitly configured deployment of the role's existing provider."""
+        from .factory import ModelFactory
+
+        rc = self.role_config(role)
+        spec = ModelSpec.parse(f"{rc.model.provider}:{model_id}")
+        if not self.has_credentials(spec.provider):
+            raise RuntimeError_(ErrorKind.CREDENTIALS, "Credenziali del modello non configurate")
+        return ModelFactory(env=self._env).create(
+            spec, role=role, requirement=rc.requirement, temperature=rc.temperature,
+            timeout_seconds=rc.timeout_seconds,
+        )
+
     def public_status(self) -> dict:
         """Secret-free view for /v1/runtime/health and /capabilities."""
         roles = {}
