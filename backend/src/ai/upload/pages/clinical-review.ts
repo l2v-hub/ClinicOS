@@ -133,7 +133,10 @@ export function reconcileClinicalExcerpts(
     const agreement = contains(checked, item) && contains(proposed, item);
     const candidate: ClinicalExcerpt =
       category === 'active' && !agreement ? { ...item, category: 'uncertain' } : item;
-    const sourceKey = category.startsWith('allergy') ? `${key(item)}:${category}` : key(item);
+    const sourceKey =
+      category.startsWith('allergy') || category === 'glucose_scale'
+        ? `${key(item)}:${category}`
+        : key(item);
     const previous = seen.get(sourceKey);
     if (
       !previous ||
