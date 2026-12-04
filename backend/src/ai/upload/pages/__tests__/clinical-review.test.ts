@@ -62,3 +62,34 @@ test('absence of allergies requires an explicit finding and independent agreemen
   assert.equal(reconcileClinicalExcerpts([none], [], 'test', true).absenceAgreed, false);
   assert.equal(reconcileClinicalExcerpts([none], [none], 'test', true).absenceAgreed, true);
 });
+
+test('a continuation joins a named scale only when both models find the link', () => {
+  const first = {
+    category: 'active',
+    page: 1,
+    quote: 'INSULINA LISPRO SC secondo schema glicemico\n150-200 mg/dL: 2 UI',
+  } as const;
+  const next = {
+    category: 'glucose_scale',
+    page: 2,
+    continuesFromPage: 1,
+    quote: '201-250 mg/dL: 4 UI\n>250 mg/dL: 6 UI',
+  } as const;
+  const agreed = reviewedTherapyRows(
+    reconcileClinicalExcerpts([first, next], [first, next], 'test', true),
+  );
+  assert.equal(agreed.length, 1);
+  assert.equal((agreed[0].glucoseScale as unknown[]).length, 3);
+  assert.equal(agreed[0].stato, 'da_verificare');
+
+  const split = reviewedTherapyRows(
+    reconcileClinicalExcerpts(
+      [first, next],
+      [first, { ...next, continuesFromPage: undefined }],
+      'test',
+      true,
+    ),
+  );
+  assert.equal(split.length, 2);
+  assert.equal(split[1].farmacoNome, '');
+});
