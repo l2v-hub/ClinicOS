@@ -7,7 +7,6 @@
 //
 // Nessun dato di paziente: e' anagrafica pubblica.
 
-import type { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
 import { normalizza, nucleoNome } from './normalizza.js';
 
@@ -134,7 +133,6 @@ export async function importaAnagraficaFarmaci(
     fontePrincipiAttivi?: string;
     fetchImpl?: typeof fetch;
     client?: typeof prisma;
-    snapshot?: string;
   } = {},
 ): Promise<EsitoImport> {
   const {
@@ -142,108 +140,77 @@ export async function importaAnagraficaFarmaci(
     fontePrincipiAttivi = FONTE_PRINCIPI_ATTIVI,
     fetchImpl = fetch,
     client = prisma,
-    snapshot,
   } = opzioni;
   const avvio = Date.now();
   let righeLette = 0;
   let righeScritte = 0;
 
   try {
-    const replace = async (tx: Prisma.TransactionClient) => {
-      // I principi attivi hanno una FK su Farmaco con onDelete: Cascade, quindi basta
-      // svuotare Farmaco; l'ordine esplicito rende comunque leggibile l'intenzione.
-      await tx.farmacoPrincipioAttivo.deleteMany({});
-      await tx.farmaco.deleteMany({});
+    // NIENTE transazione unica: su Railway la connessione cade prima della fine
+    // ("Connection terminated unexpectedly") perche' ~320.000 righe la tengono occupata per
+    // minuti. Meglio una finestra breve di anagrafica parziale, con l'esito tracciato in
+    // FarmacoImport e la possibilita' di rilanciare, che un'anagrafica che non si carica mai.
+    await (async () => {
+      {
+        const tx = client;
+        // I principi attivi hanno una FK su Farmaco con onDelete: Cascade, quindi basta
+        // svuotare Farmaco; l'ordine esplicito rende comunque leggibile l'intenzione.
+        await tx.farmacoPrincipioAttivo.deleteMany({});
+        await tx.farmaco.deleteMany({});
 
-      let intestazione: string[] | null = null;
-      let lotto: NonNullable<ReturnType<typeof mappaConfezione>>[] = [];
-      const visti = new Set<string>();
-      for await (const riga of righeCsvRemoto(fonteConfezioni, fetchImpl)) {
-        const campi = dividiRigaCsv(riga);
-        if (!intestazione) {
-          intestazione = campi.map((c) => c.replace(/^﻿/, ''));
-          continue;
+        let intestazione: string[] | null = null;
+        let lotto: NonNullable<ReturnType<typeof mappaConfezione>>[] = [];
+        const visti = new Set<string>();
+        for await (const riga of righeCsvRemoto(fonteConfezioni, fetchImpl)) {
+          const campi = dividiRigaCsv(riga);
+          if (!intestazione) {
+            intestazione = campi.map((c) => c.replace(/^﻿/, ''));
+            continue;
+          }
+          righeLette++;
+          const rec = mappaConfezione(intestazione, campi);
+          // L'AIC e' chiave primaria: un duplicato nella sorgente farebbe fallire l'intero
+          // lotto, quindi si tiene la prima occorrenza.
+          if (!rec || visti.has(rec.aic)) continue;
+          visti.add(rec.aic);
+          lotto.push(rec);
+          if (lotto.length >= LOTTO) {
+            await tx.farmaco.createMany({ data: lotto });
+            righeScritte += lotto.length;
+            lotto = [];
+          }
         }
-        righeLette++;
-        const rec = mappaConfezione(intestazione, campi);
-        // L'AIC e' chiave primaria: un duplicato nella sorgente farebbe fallire l'intero
-        // lotto, quindi si tiene la prima occorrenza.
-        if (!rec || visti.has(rec.aic)) continue;
-        visti.add(rec.aic);
-        lotto.push(rec);
-        if (lotto.length >= LOTTO) {
+        if (lotto.length) {
           await tx.farmaco.createMany({ data: lotto });
           righeScritte += lotto.length;
-          lotto = [];
         }
-      }
-      if (lotto.length) {
-        await tx.farmaco.createMany({ data: lotto });
-        righeScritte += lotto.length;
-      }
 
-      let intPa: string[] | null = null;
-      let lottoPa: NonNullable<ReturnType<typeof mappaPrincipioAttivo>>[] = [];
-      for await (const riga of righeCsvRemoto(fontePrincipiAttivi, fetchImpl)) {
-        const campi = dividiRigaCsv(riga);
-        if (!intPa) {
-          intPa = campi.map((c) => c.replace(/^﻿/, ''));
-          continue;
+        let intPa: string[] | null = null;
+        let lottoPa: NonNullable<ReturnType<typeof mappaPrincipioAttivo>>[] = [];
+        for await (const riga of righeCsvRemoto(fontePrincipiAttivi, fetchImpl)) {
+          const campi = dividiRigaCsv(riga);
+          if (!intPa) {
+            intPa = campi.map((c) => c.replace(/^﻿/, ''));
+            continue;
+          }
+          righeLette++;
+          const rec = mappaPrincipioAttivo(intPa, campi);
+          // Si scartano i principi attivi di confezioni assenti dall'altro file: la FK
+          // li rifiuterebbe facendo fallire tutto il lotto.
+          if (!rec || !visti.has(rec.aic)) continue;
+          lottoPa.push(rec);
+          if (lottoPa.length >= LOTTO) {
+            await tx.farmacoPrincipioAttivo.createMany({ data: lottoPa });
+            righeScritte += lottoPa.length;
+            lottoPa = [];
+          }
         }
-        righeLette++;
-        const rec = mappaPrincipioAttivo(intPa, campi);
-        // Si scartano i principi attivi di confezioni assenti dall'altro file: la FK
-        // li rifiuterebbe facendo fallire tutto il lotto.
-        if (!rec || !visti.has(rec.aic)) continue;
-        lottoPa.push(rec);
-        if (lottoPa.length >= LOTTO) {
+        if (lottoPa.length) {
           await tx.farmacoPrincipioAttivo.createMany({ data: lottoPa });
           righeScritte += lottoPa.length;
-          lottoPa = [];
         }
       }
-      if (lottoPa.length) {
-        await tx.farmacoPrincipioAttivo.createMany({ data: lottoPa });
-        righeScritte += lottoPa.length;
-      }
-      if (snapshot && (visti.size === 0 || righeScritte <= visti.size))
-        throw new Error('I file AIFA non contengono confezioni e principi attivi validi');
-    };
-    if (snapshot) {
-      return await client.$transaction(
-        async (tx) => {
-          const [lock] = await tx.$queryRaw<Array<{ locked: boolean }>>`
-          SELECT pg_try_advisory_xact_lock(804214635) AS locked
-        `;
-          if (!lock?.locked) throw new Error('Aggiornamento AIFA già in corso');
-          const latest = await tx.farmacoImport.findFirst({
-            where: { esito: 'ok' },
-            orderBy: { eseguitoIl: 'desc' },
-          });
-          if (latest?.fonte === snapshot)
-            return { righeLette, righeScritte, durataMs: Date.now() - avvio };
-          const before = await tx.farmaco.count();
-          const beforeIngredients = await tx.farmacoPrincipioAttivo.count();
-          await replace(tx);
-          const after = await tx.farmaco.count();
-          const afterIngredients = await tx.farmacoPrincipioAttivo.count();
-          if (
-            after < Math.ceil(before * 0.9) ||
-            afterIngredients < Math.ceil(beforeIngredients * 0.9)
-          )
-            throw new Error(
-              'Una fonte AIFA ha perso oltre il dieci per cento delle voci: catalogo conservato',
-            );
-          const durataMs = Date.now() - avvio;
-          await tx.farmacoImport.create({
-            data: { fonte: snapshot, righeLette, righeScritte, esito: 'ok', durataMs },
-          });
-          return { righeLette, righeScritte, durataMs };
-        },
-        { timeout: 15 * 60_000 },
-      );
-    }
-    await replace(client);
+    })();
 
     const durataMs = Date.now() - avvio;
     await client.farmacoImport.create({

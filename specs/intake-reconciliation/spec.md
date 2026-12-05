@@ -29,11 +29,11 @@ Il verificatore confronta la somministrazione estratta con la sezione «Posologi
 
 ## Aggiornamento del catalogo
 
-Un processo pianificato una volta per notte controlla entrambe le fonti pubbliche. Usa i validatori HTTP disponibili e, quando necessario, confronta l’impronta del contenuto. Se i file sono invariati, registra il controllo senza riscrivere il database. Se cambiano, valida entrambe le fonti e pubblica la nuova versione in una transazione. Mantiene l’ultima versione valida in caso di errore e impedisce aggiornamenti concorrenti. Il RCP associato a una verifica conserva riferimento e versione o data di acquisizione. Ai servizi AIFA arrivano soltanto identificativi pubblici del medicinale.
+Il rilascio usa il catalogo locale disponibile e il comando di ricarica manuale già previsto per i ruoli autorizzati. Se il catalogo non è disponibile o non restituisce una corrispondenza affidabile, la verifica resta non conclusiva. L’aggiornamento automatico è una funzionalità separata. Il RCP associato a una verifica conserva il riferimento. Ai servizi AIFA arrivano soltanto identificativi pubblici del medicinale.
 
 ### Criteri di accettazione AIFA
 
 1. Un collirio con flacone da 5 mL e indicazione di una goccia conserva i due valori in campi distinti.
 2. Una riga di prova con 20 gocce per occhio genera un avviso se il RCP applicabile documenta uno scostamento. L’avviso mostra entrambe le fonti.
 3. Un nome OCR ambiguo e un RCP indisponibile producono esiti distinti e verificabili.
-4. Fonti invariate, download interrotto e caricamento parziale preservano il catalogo attivo.
+4. Il flusso di verifica usa il catalogo locale anche quando nessun aggiornamento automatico è configurato.

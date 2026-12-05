@@ -12,8 +12,12 @@ import { creaRouterDocumentoFarmaco } from './farmaci-documento.js';
 import { requireOperator, type AuthedRequest } from '../ai/auth.js';
 import { medicationSearchGlobalRateLimit, medicationSearchRateLimit } from '../ai/rate-limit.js';
 import { prisma } from '../lib/prisma.js';
-import { refreshAifaCatalog } from '../services/farmaci/refresh.js';
-import { cercaPaginaFarmaci, dosaggiInCommercio } from '../services/farmaci/ricerca.js';
+import { importaAnagraficaFarmaci } from '../services/farmaci/import.js';
+import {
+  cercaPaginaFarmaci,
+  dosaggiInCommercio,
+  invalidaIndice,
+} from '../services/farmaci/ricerca.js';
 import {
   FarmaciQueryError,
   MAX_FARMACI_QUERY_LENGTH,
@@ -130,7 +134,9 @@ farmaciRouter.post('/ricarica', requireOperator, async (req: AuthedRequest, res)
     return res.status(403).json({ error: 'Ricaricamento riservato ai ruoli admin/manager' });
   }
   try {
-    const esito = await refreshAifaCatalog();
+    const esito = await importaAnagraficaFarmaci();
+    // L'indice dei nomi in memoria si riferisce all'anagrafica precedente.
+    invalidaIndice();
     return res.status(200).json(esito);
   } catch (error) {
     const messaggio = error instanceof Error ? error.message.slice(0, 300) : 'errore sconosciuto';
