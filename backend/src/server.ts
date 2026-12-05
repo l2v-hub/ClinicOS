@@ -1,3 +1,4 @@
+import { startNightlyAifaRefresh } from './services/farmaci/refresh.js';
 import app from './app.js';
 import { publicStatus } from './ai/config.js';
 import { validateDeploymentConfig } from './lib/deployment.js';
@@ -54,6 +55,7 @@ const server = app.listen(port, () => {
   } else {
     console.warn(`[ai] extraction NOT available: ${ai.errors.join('; ')}`);
   }
+  if (process.env.AI_AIFA_NIGHTLY_REFRESH === 'true') startNightlyAifaRefresh();
   // Periodic retention sweep for expired import jobs (REQ-014/019). Best-effort.
   const SWEEP_MS = 15 * 60_000;
   setInterval(() => {
