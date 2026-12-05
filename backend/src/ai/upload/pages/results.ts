@@ -25,6 +25,7 @@ export type GroupResult = {
   cleanedRawText: string;
   _sections: unknown;
   clinicalReview?: ClinicalReview;
+  medicationRows?: Json[];
 };
 export type ConflictSource = {
   groupId: string;
