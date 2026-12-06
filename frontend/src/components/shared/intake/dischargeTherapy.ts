@@ -32,6 +32,7 @@ export interface DischargeTherapyRow {
   tipo?: 'periodica' | 'una_tantum' | 'al_bisogno';
   /** Trovata nel documento fuori dalla sezione terapia: sempre da verificare. */
   outsideTherapySection?: boolean;
+  aifaWarning?: string;
   doseMode?: 'fixed' | 'glucose_scale';
   /** Unit of the scale's primary dose; missing means 'unità'. */
   glucoseDoseUnit?: GlucoseScaleDoseUnit;

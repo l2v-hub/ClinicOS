@@ -217,6 +217,11 @@ export function DischargeTherapyReview({
                   corso prima di confermarla.
                 </p>
               )}
+              {r.aifaWarning && (
+                <p className="discharge-therapy-review__alert" role="note">
+                  {r.aifaWarning}
+                </p>
+              )}
               <TherapyImportSource row={r} />
               {forms[i] && !r.excludedFromConfirm && (
                 <div className="ec-modal-add-form">

@@ -30,6 +30,7 @@ export function extractionConfig() {
   const schema = loadIntakeExtractionSchema();
   const prompt = loadIntakeExtractionPrompt();
   const clinicalReview = process.env.AI_INTAKE_CLINICAL_REVIEW === 'true';
+  const medicationGate = clinicalReview && process.env.AI_INTAKE_AIFA_GATE === 'true';
   const reviewConfig = clinicalReview
     ? [CLINICAL_REVIEW_VERSION, clinicalInstructions, clinicalExcerptSchema]
     : [];
@@ -38,7 +39,14 @@ export function extractionConfig() {
     schema,
     prompt,
     clinicalReview,
-    digest: hash([schema, prompt, 'group-extraction-v2', ...reviewConfig]),
+    medicationGate,
+    digest: hash([
+      schema,
+      prompt,
+      'group-extraction-v2',
+      ...reviewConfig,
+      ...(medicationGate ? ['aifa-gate-v1'] : []),
+    ]),
   };
 }
 export function groupHash(

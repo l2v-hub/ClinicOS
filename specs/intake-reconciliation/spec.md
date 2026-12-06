@@ -20,3 +20,20 @@ Produrre una bozza verificabile con priorità a identità, allergie, terapia da 
 3. Il testo identificativo ripetuto e il materiale non clinico restano consultabili nell’originale.
 4. Citazioni inventate o con pagina errata sono respinte. Il confronto con la fonte lascia visibili le discrepanze.
 5. Le prove del backend e del runtime passano e la release è verificabile online. Un PDF reale con scala sarà verificato non appena disponibile.
+
+## Riscontro AIFA prima della conferma
+
+Il backend cerca nel catalogo locale il nome commerciale e, se presente nella fonte, l’AIC. Confronta forma, concentrazione e confezione. Conserva separatamente la dose somministrata, la via, la sede, la frequenza e il testo originale. Un risultato ambiguo o assente resta da verificare. Una corrispondenza approssimativa è un suggerimento per l’operatore. Solo un’identità univoca consente di associare il RCP del prodotto.
+
+Il verificatore confronta la somministrazione estratta con la sezione «Posologia e modo di somministrazione» del RCP. Ogni avviso cita la riga della lettera, il passaggio del RCP e il medicinale a cui si riferisce. Distingue tre esiti: incompatibilità o scostamento documentato, riscontro nei limiti del contesto disponibile, confronto non conclusivo. Un RCP mancante, illeggibile o applicabile solo a sottogruppi non identificabili produce un esito non conclusivo. Uno scostamento richiede revisione esplicita e conserva la prescrizione originale. Le terapie al bisogno restano distinte dal calendario programmato.
+
+## Aggiornamento del catalogo
+
+Il rilascio usa il catalogo locale disponibile e il comando di ricarica manuale già previsto per i ruoli autorizzati. Se il catalogo non è disponibile o non restituisce una corrispondenza affidabile, la verifica resta non conclusiva. L’aggiornamento automatico è una funzionalità separata. Il RCP associato a una verifica conserva il riferimento. Ai servizi AIFA arrivano soltanto identificativi pubblici del medicinale.
+
+### Criteri di accettazione AIFA
+
+1. Un collirio con flacone da 5 mL e indicazione di una goccia conserva i due valori in campi distinti.
+2. Una riga di prova con 20 gocce per occhio genera un avviso se il RCP applicabile documenta uno scostamento. L’avviso mostra entrambe le fonti.
+3. Un nome OCR ambiguo e un RCP indisponibile producono esiti distinti e verificabili.
+4. Il flusso di verifica usa il catalogo locale anche quando nessun aggiornamento automatico è configurato.
