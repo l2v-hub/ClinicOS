@@ -384,7 +384,7 @@ export function IntakeWorkspace({
   // Documento a fianco (ciclo 3a): aperto dal chip di provenienza o da "Vedi documenti"; alla
   // chiusura il focus torna a chi l'ha aperto. Sparisce con i documenti scollegati o la scheda chiusa.
   const [docPanel, setDocPanel] = useState<DocumentPanelRequest | null>(() =>
-    importDocuments ? { target: null, seq: 1 } : null,
+    importDocuments && !compactReview ? { target: null, seq: 1 } : null,
   );
   const docPanelSeq = useRef(0);
   const docPanelOpener = useRef<HTMLElement | null>(null);

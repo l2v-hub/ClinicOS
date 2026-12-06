@@ -166,6 +166,11 @@ try {
       await page
         .locator('[data-testid="intake-section-terapia"]')
         .waitFor({ state: 'visible', timeout: 15000 });
+      if (vp.name === 'tablet') {
+        await page
+          .locator('[data-testid="intake-document-panel"][data-layout="overlay"]')
+          .waitFor({ state: 'hidden' });
+      }
 
       // #265: the allergy selection must actually update the draft. Before the fix the button
       // rendered but aria-checked never flipped and the "non documentato" hint never cleared.
