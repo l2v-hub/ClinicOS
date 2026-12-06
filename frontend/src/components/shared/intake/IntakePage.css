@@ -650,3 +650,175 @@
     padding: 8px;
   }
 }
+
+/* Import review on tablets: a single form column with an on-demand document overlay. */
+.intake-page--compact-review .intake-page__grid {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.intake-page--compact-review .intake-index {
+  display: contents;
+}
+
+.intake-page--compact-review .intake-index__nav {
+  grid-row: 1;
+  overflow-x: auto;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--ds-border);
+}
+
+.intake-page--compact-review .intake-index__nav ul {
+  width: max-content;
+  flex-direction: row;
+}
+
+.intake-page--compact-review .intake-index__item {
+  width: auto;
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.intake-page--compact-review > .intake-page__grid > .intake-page__body {
+  grid-row: 2;
+  padding: 12px;
+}
+
+.intake-page--compact-review .intake-page__sections {
+  gap: 12px;
+  padding-bottom: 12px;
+}
+
+.intake-page--compact-review .intake-section {
+  gap: 12px;
+}
+
+.intake-page--compact-review .intake-index__actions {
+  grid-row: 3;
+  position: relative;
+  inset: auto;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px max(8px, env(safe-area-inset-bottom));
+}
+
+.intake-page--compact-review .intake-index__actions .ds-btn {
+  width: auto;
+}
+
+.intake-page--compact-review .intake-index__missing {
+  flex: 1 1 160px;
+}
+
+.intake-page--compact-review .intake-index__missing ul {
+  position: absolute;
+  inset: auto 12px calc(100% + 6px);
+  z-index: 1;
+  max-height: 45dvh;
+  overflow: auto;
+  padding: 10px 12px;
+  background: var(--ds-surface, #fff);
+  border: 1px solid var(--ds-border);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(16, 32, 54, 0.16);
+}
+
+.intake-compact__patient,
+.intake-compact__review-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.intake-compact__patient {
+  color: var(--ds-text-muted);
+  font-size: 13px;
+}
+
+.intake-compact__patient .link-btn {
+  min-height: 30px;
+}
+
+.intake-page--compact-review .discharge-therapy-review__item {
+  margin-block: 0 6px;
+  padding: 0;
+  overflow: hidden;
+}
+
+.intake-page--compact-review .discharge-therapy-review__item > div:not([hidden]) {
+  padding: 10px 12px;
+  border-top: 1px solid var(--ds-border);
+}
+
+.intake-compact__therapy-row {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) auto 16px;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 0;
+  background: var(--ds-surface, #fff);
+  color: var(--ds-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.intake-compact__therapy-row[aria-expanded='true'] {
+  background: var(--bg, #eef1f6);
+}
+
+.intake-compact__therapy-row:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -3px;
+}
+
+.intake-compact__therapy-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.intake-compact__therapy-label > span {
+  color: var(--ds-text-muted);
+  font-size: 13px;
+}
+
+.intake-compact__source {
+  min-width: 0;
+}
+
+.intake-compact__source summary {
+  display: list-item;
+  min-height: 44px;
+  padding-block: 10px;
+  cursor: pointer;
+}
+
+.intake-compact__source pre {
+  max-height: 32dvh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+
+.intake-compact__prn {
+  margin: 14px 0 6px;
+  color: var(--ds-text);
+  font-size: 15px;
+}
+
+.intake-compact__prn-note {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}

@@ -54,6 +54,7 @@ export function IntakeDocumentPanel({
   request,
   onClose,
   persistentInline = false,
+  preferOverlay = false,
 }: {
   job: ImportJob;
   api: ImportSessionApi;
@@ -61,9 +62,10 @@ export function IntakeDocumentPanel({
   onClose: () => void;
   /** Imported sources remain alongside editable fields at every viewport. */
   persistentInline?: boolean;
+  preferOverlay?: boolean;
 }) {
   const wide = useMediaQuery(DOCUMENT_PANEL_COLUMN_QUERY);
-  const column = persistentInline || wide;
+  const column = !preferOverlay && (persistentInline || wide);
   const root = useRef<HTMLElement>(null);
   const tabRefs = useRef(new Map<string, HTMLButtonElement>());
   const onCloseRef = useRef(onClose);
