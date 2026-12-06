@@ -26,6 +26,7 @@ interface Props {
   onSave: () => void;
   error: string | null;
   importMode?: boolean;
+  compactReview?: boolean;
 }
 
 function statusText(status: IntakeSectionStatus): string {
@@ -68,6 +69,7 @@ export function IntakeIndex({
   onSave,
   error,
   importMode = false,
+  compactReview = false,
 }: Props) {
   const n = missing.length;
   return (
@@ -92,7 +94,11 @@ export function IntakeIndex({
       </nav>
       <div className="intake-index__actions" data-testid="patient-intake-footer">
         {!ready ? null : n > 0 ? (
-          <details className="intake-index__missing" data-testid="intake-missing" open={importMode}>
+          <details
+            className="intake-index__missing"
+            data-testid="intake-missing"
+            open={importMode && !compactReview}
+          >
             <summary>
               Mancano {n} {n === 1 ? 'passaggio obbligatorio' : 'passaggi obbligatori'}
             </summary>
@@ -115,6 +121,28 @@ export function IntakeIndex({
           <p className="intake-index__ready" data-testid="intake-missing">
             Pronto per la creazione
           </p>
+        )}
+        {compactReview && ready && (
+          <div className="intake-compact__review-actions">
+            {missing[0] && (
+              <button
+                type="button"
+                className="ds-btn ds-btn--secondary"
+                disabled={busy}
+                onClick={() => onMissing(missing[0])}
+              >
+                Prossima verifica
+              </button>
+            )}
+            <button
+              type="button"
+              className="ds-btn ds-btn--secondary"
+              disabled={busy}
+              onClick={() => onJump('riepilogo')}
+            >
+              Riepilogo
+            </button>
+          </div>
         )}
         {error && (
           <p className="import-modal__error" role="alert">

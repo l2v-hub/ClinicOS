@@ -45,6 +45,7 @@ import { CLINICAL_MODULES as CATALOG_MODULES } from '../../../lib/assessments/as
 import { AccessibleDialogSurface } from '../AccessibleDialogSurface';
 import { IcoCheck, IcoX } from '../../../icons';
 import { IntakeIndex } from './IntakeIndex';
+import { useCompactIntake } from './useCompactIntake';
 import './IntakePage.css';
 import {
   INTAKE_SECTIONS,
@@ -145,6 +146,8 @@ export function IntakeWorkspace({
   const [error, setError] = useState<string | null>(null);
   const [openingAttempt, setOpeningAttempt] = useState(0);
   const initialManualFocusRef = useRef(false);
+  const compactReview = useCompactIntake() && Boolean(importDraftId);
+  const [showDemographics, setShowDemographics] = useState(false);
   const [data, setData] = useState<DraftData>({});
   // Bozza più recente (anche fra due render) e ultima bozza nota al server: dopo un'unione AI o una
   // decisione la scheda si ricarica senza perdere quanto l'operatore sta scrivendo.
@@ -323,9 +326,23 @@ export function IntakeWorkspace({
     if (!root || loading || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(
       (entries) => {
+        if (
+          compactReview &&
+          root.scrollTop > 0 &&
+          root.scrollHeight - root.clientHeight - root.scrollTop <= 2
+        ) {
+          setActive('riepilogo');
+          return;
+        }
+        const rootTop = root.getBoundingClientRect().top;
+        const earlier = (top: number) => (compactReview && top < rootTop ? 1 : 0);
         const visible = entries
           .filter((e) => e.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+          .sort(
+            (a, b) =>
+              earlier(a.boundingClientRect.top) - earlier(b.boundingClientRect.top) ||
+              a.boundingClientRect.top - b.boundingClientRect.top,
+          )[0];
         const id = visible?.target.getAttribute('data-intake-section') as IntakeSectionId | null;
         if (id) setActive(id);
       },
@@ -333,7 +350,7 @@ export function IntakeWorkspace({
     );
     root.querySelectorAll('[data-intake-section]').forEach((el) => observer.observe(el));
     return () => observer.disconnect();
-  }, [loading, draftId, error]);
+  }, [loading, draftId, error, compactReview]);
   // Avvisi di duplicato o di allergie contrastanti: portati in vista quando compaiono.
   useEffect(() => {
     if (duplicateWarn || allergyConflictWarn)
@@ -634,6 +651,7 @@ export function IntakeWorkspace({
   }
 
   function reviewDemographicField(field: DemographicField) {
+    setShowDemographics(true);
     setFocusField(field);
   }
 
@@ -757,6 +775,7 @@ export function IntakeWorkspace({
   /** Porta una sezione in vista (indice e passaggi mancanti). */
   function jump(id: IntakeSectionId) {
     setActive(id);
+    if (id === 'anagrafica') setShowDemographics(true);
     bodyRef.current
       ?.querySelector<HTMLElement>(`[data-intake-section="${id}"]`)
       ?.scrollIntoView({ block: 'start' });
@@ -864,6 +883,15 @@ export function IntakeWorkspace({
   const who = [data.anagrafica?.lastName, data.anagrafica?.firstName]
     .filter((v) => typeof v === 'string' && v.trim())
     .join(' ');
+  const dateOfBirth = birthDateValue(data.anagrafica?.dateOfBirth);
+  const allergyStatus =
+    data.allergieStatus === 'presenti'
+      ? 'Allergie presenti'
+      : data.allergieStatus === 'assenti'
+        ? 'Nessuna allergia registrata'
+        : data.allergieStatus === 'paziente_nega'
+          ? 'Il paziente nega allergie'
+          : 'Allergie da verificare';
   const savedTime = savedAt
     ? savedAt.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
     : null;
@@ -904,11 +932,19 @@ export function IntakeWorkspace({
       dismissible={!submitting}
       closeOnOverlay={false}
       surfaceClassName="modal-card"
-      className={`import-modal import-modal--intake intake-page${importDraftId ? ' intake-page--import' : ''}`}
+      className={`import-modal import-modal--intake intake-page${importDraftId ? ' intake-page--import' : ''}${compactReview ? ' intake-page--compact-review' : ''}`}
     >
       <header className="import-modal__head" data-testid="patient-intake-header">
         <div className="intake-dialog__title-group">
           <h2 id="patient-intake-dialog-title">Nuovo ingresso{who ? ` · ${who}` : ''}</h2>
+          {compactReview && draftId && (
+            <div className="intake-compact__patient">
+              {dateOfBirth && <span>Nascita {dateOfBirth.split('-').reverse().join('/')}</span>}
+              <button type="button" className="link-btn" onClick={() => jump('allergie')}>
+                {allergyStatus}
+              </button>
+            </div>
+          )}
           {/* #234: stato del salvataggio visibile e annunciato a ogni larghezza; dopo un errore
               non si mostra più l'ora dell'ultimo salvataggio riuscito. */}
           <p
@@ -953,9 +989,12 @@ export function IntakeWorkspace({
 
       {navigationNotice && <p role="alert">{navigationNotice}</p>}
 
-      <div className={`intake-page__grid${docPanel && docsJob ? ' intake-page__grid--doc' : ''}`}>
+      <div
+        className={`intake-page__grid${docPanel && docsJob && !compactReview ? ' intake-page__grid--doc' : ''}`}
+      >
         <IntakeIndex
           importMode={!!importDraftId}
+          compactReview={compactReview}
           sections={progress.sections}
           active={active}
           missing={progress.missing}
@@ -1076,17 +1115,35 @@ export function IntakeWorkspace({
                 )}
 
                 <section {...sectionProps('anagrafica')}>
-                  <header className="intake-section__head">{sectionTitle('anagrafica')}</header>
-                  <StepAnagrafica
-                    allowMissingBirthDate={!!importDraftId}
-                    derivedSexPending={pendingDerivedSex(data)}
-                    onConfirmDerivedSex={() =>
-                      updateSection('anagrafica', data.anagrafica ?? {}, true)
-                    }
-                    value={data.anagrafica ?? {}}
-                    onChange={(v) => updateSection('anagrafica', v)}
-                    submitAttempted={submitAttempted}
-                  />
+                  <header className="intake-section__head">
+                    {sectionTitle('anagrafica')}
+                    {compactReview && (
+                      <button
+                        type="button"
+                        className="ds-btn ds-btn--secondary"
+                        aria-expanded={showDemographics}
+                        aria-controls="intake-demographic-details"
+                        onClick={() => setShowDemographics((shown) => !shown)}
+                      >
+                        {showDemographics ? 'Riduci anagrafica' : 'Mostra dati anagrafici'}
+                      </button>
+                    )}
+                  </header>
+                  <div
+                    id="intake-demographic-details"
+                    hidden={compactReview && !showDemographics && !focusField}
+                  >
+                    <StepAnagrafica
+                      allowMissingBirthDate={!!importDraftId}
+                      derivedSexPending={pendingDerivedSex(data)}
+                      onConfirmDerivedSex={() =>
+                        updateSection('anagrafica', data.anagrafica ?? {}, true)
+                      }
+                      value={data.anagrafica ?? {}}
+                      onChange={(v) => updateSection('anagrafica', v)}
+                      submitAttempted={submitAttempted}
+                    />
+                  </div>
                 </section>
 
                 <section {...sectionProps('ingresso')}>
@@ -1153,6 +1210,7 @@ export function IntakeWorkspace({
                     importedFields={(data._importedFields as string[] | undefined) ?? []}
                     narrative={data._narrative as Record<string, unknown> | undefined}
                     therapyCorrection={therapyCorrection}
+                    compactTherapy={compactReview}
                     onBackToDocuments={
                       onBackToDocuments ? () => void saveAndClose(onBackToDocuments) : undefined
                     }
@@ -1261,6 +1319,7 @@ export function IntakeWorkspace({
         </div>
         {docPanel && docsJob && (
           <IntakeDocumentPanel
+            preferOverlay={compactReview}
             persistentInline={!!importDraftId}
             job={docsJob}
             api={importDocuments?.api ?? docs.api}
