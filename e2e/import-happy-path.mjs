@@ -330,7 +330,15 @@ try {
       console.log(`${tag}: created=true consoleErrors=0 httpFailures=0`);
     } catch (err) {
       failures++;
-      console.log(`${tag} FAILED: ${err.message}`);
+      const message = `${tag} FAILED: ${err.message}`;
+      console.error(message);
+      if (process.env.GITHUB_ACTIONS === 'true') {
+        const escaped = message
+          .replaceAll('%', '%25')
+          .replaceAll('\r', '%0D')
+          .replaceAll('\n', '%0A');
+        console.error(`::error::${escaped}`);
+      }
       await page.screenshot({ path: resolve(outDir, `${tag}-FAIL.png`) }).catch(() => {});
     } finally {
       await context.tracing.stop({ path: resolve(outDir, `${tag}-trace.zip`) }).catch(() => {});
