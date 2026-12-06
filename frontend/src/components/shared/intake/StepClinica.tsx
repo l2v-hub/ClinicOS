@@ -44,6 +44,7 @@ interface StepClinicaProps {
   /** The _narrative object from the draft data (has sourceReferences). */
   narrative?: Record<string, unknown>;
   therapyCorrection?: TherapyCorrectionTarget | null;
+  compactTherapy?: boolean;
   /** Pagina unica (HMI 1): solo queste sezioni (default: tutte). */
   only?: string[];
   /** Blocco terapia importata (testo, revisione, conferma): default presente. */
@@ -82,6 +83,7 @@ export function StepClinica({
   importedFields = [],
   narrative,
   therapyCorrection,
+  compactTherapy = false,
   only,
   therapyBlock = true,
   showTherapyAcceptance = true,
@@ -123,6 +125,8 @@ export function StepClinica({
           <div className="step-clinica__section">
             <DischargeTherapyReview
               rows={terapiaImport}
+              compact={compactTherapy}
+              correction={therapyCorrection}
               onChange={(v) => onUpdateSection('terapiaImport', v)}
               operatoreNome={operatoreNome}
               sourceText={typeof data._terapiaText === 'string' ? data._terapiaText : undefined}

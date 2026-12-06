@@ -205,6 +205,9 @@ try {
       // proposals separately. Verify the handoff retained all identity fields instead of
       // waiting for the removed demographic-acceptance toggle.
       const anagrafica = page.getByTestId('intake-section-anagrafica');
+      const showDemographics = anagrafica.getByRole('button', { name: 'Mostra dati anagrafici' });
+      if (await showDemographics.isVisible()) await showDemographics.click();
+      await anagrafica.locator('input').first().waitFor({ state: 'visible' });
       for (const value of ['E2E', lastName, vp.dateOfBirth, vp.cf]) {
         if (
           !(await anagrafica
@@ -306,7 +309,9 @@ try {
           : 'Paziente nega allergie';
       const actualHint = (await savedHint.textContent())?.replace(/\s+/g, ' ').trim();
       if (actualHint !== expectedHint)
-        throw new Error(`Saved allergy hint after reload was '${actualHint}', expected '${expectedHint}'`);
+        throw new Error(
+          `Saved allergy hint after reload was '${actualHint}', expected '${expectedHint}'`,
+        );
       await page.screenshot({ path: resolve(outDir, `${tag}-9-reload-allergies-dialog.png`) });
       console.log(
         `${tag}: UI-after-reload OK — summary '${vp.allergyLabel}', editor aria-checked=true, hint='${expectedHint}'`,
