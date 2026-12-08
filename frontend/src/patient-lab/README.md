@@ -1,6 +1,6 @@
 # Prova di usabilità della scheda paziente
 
-Il prototipo è disponibile a `/#/new-ui` nelle build con `VITE_PATIENT_UX_LAB=true`. Dati, verifica e report sono sintetici e restano nella sessione. Il prototipo non interroga il backend. Il percorso ordinario continua a usare le API di ClinicOS.
+Le build con `VITE_PATIENT_UX_LAB=true` aprono sempre il prototipo e accettano il collegamento `/#/new-ui`. Dati, verifica e report sono sintetici e restano nella sessione. Il prototipo non interroga il backend. Il percorso ordinario continua a usare le API di ClinicOS.
 
 ClinicOS accompagna il passaggio dalla lettera di dimissione alla cartella operativa. La prova verifica se l'operatore trova identità, allergie e terapia, completa le verifiche e recupera la fonte senza perdere il punto. Anagrafica, documenti, visite e report condividono la stessa identità visibile e lo stesso indice.
 
