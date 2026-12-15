@@ -25,7 +25,8 @@ import {
 } from '../ai/upload/pages/draft-mutations.js';
 import { saveReceipt } from '../ai/upload/pages/repository.js';
 import { sexFromCodiceFiscale } from '../lib/codice-fiscale.js';
-import { cancelPages } from '../ai/upload/pages/lifecycle.js';
+import { clearPageSession } from '../ai/upload/pages/cleanup.js';
+import { removeJobDir } from '../ai/upload/storage.js';
 import { duplicateOfIds } from './draft-identity.js';
 
 // ── Allergene sanitation (import seeding) ────────────────────────────────────
@@ -225,50 +226,60 @@ export async function listDrafts(createdById?: string) {
   return drafts.map((draft) => ({ ...draft, duplicateOfId: duplicates.get(draft.id) ?? null }));
 }
 
-const PAGE_SESSION_CLOSED = ['confirmed', 'cancelled', 'expired'];
+/** Sessions with uploaded documents that have not yet produced an intake draft. */
+export async function listPendingImports(createdById: string) {
+  return prisma.$queryRaw<
+    Array<{ id: string; updatedAt: Date; status: string; filename: string | null }>
+  >`
+    SELECT job.id, job."updatedAt", job.status,
+      (SELECT doc.filename FROM "ImportDocument" doc
+       WHERE doc."jobId" = job.id ORDER BY doc."sortOrder", doc.id LIMIT 1) AS filename
+    FROM "ImportJob" job
+    WHERE job."createdById" = ${createdById}
+      AND job.manifest->>'version' = '1'
+      AND job."createdPatientId" IS NULL
+      AND job.status NOT IN ('confirmed', 'cancelled', 'expired')
+      AND EXISTS (SELECT 1 FROM "ImportDocument" doc WHERE doc."jobId" = job.id)
+      AND NOT EXISTS (SELECT 1 FROM "PatientIntakeDraft" draft WHERE draft."importJobId" = job.id)
+    ORDER BY job."updatedAt" DESC
+  `;
+}
 
-/**
- * Archivia una bozza aperta (stato `abandoned`: esce dagli elenchi, la riga resta a DB).
- * La sessione documenti collegata, se è una sessione a pagine ancora aperta, viene annullata:
- * i suoi file temporanei non devono sopravvivere alla bozza che li usava.
- */
+/** Keep an empty tombstone for retries and audit, and erase the temporary payload. */
 export async function abandonDraft(id: string) {
-  const archived = await prisma.$transaction(async (tx) => {
+  const hint = await prisma.patientIntakeDraft.findUnique({
+    where: { id },
+    select: { importJobId: true },
+  });
+  return prisma.$transaction(async (tx) => {
+    // Match confirmation and document mutations: lock the import before its draft.
+    if (hint?.importJobId)
+      await tx.$queryRaw`SELECT "id" FROM "ImportJob" WHERE "id" = ${hint.importJobId} FOR UPDATE`;
     await tx.$queryRaw`SELECT "id" FROM "PatientIntakeDraft" WHERE "id" = ${id} FOR UPDATE`;
     const draft = await tx.patientIntakeDraft.findUnique({ where: { id } });
     if (!draft) throw new AiExtractionError('not_found', 'Bozza non trovata');
-    if (draft.status === 'abandoned') return draft;
-    if (draft.status !== 'draft')
-      throw new AiExtractionError(
-        'config',
-        'La bozza è già confermata: il paziente esiste e non può essere eliminata',
-      );
+    if (draft.importJobId !== (hint?.importJobId ?? null))
+      throw new AiExtractionError('config', 'I documenti della bozza sono cambiati. Riprova.');
+    if (!['draft', 'abandoned'].includes(draft.status) || draft.confirmedPatientId)
+      throw new AiExtractionError('config', 'La bozza è già confermata.');
+    if (draft.importJobId) {
+      const job = await tx.importJob.findUnique({
+        where: { id: draft.importJobId },
+        select: { status: true, manifest: true, createdPatientId: true },
+      });
+      if (job?.createdPatientId || job?.status === 'confirmed')
+        throw new AiExtractionError('config', 'Il documento è già stato confermato.');
+      if (job && job.status !== 'cancelled') {
+        if (object(job.manifest).version !== 1) await removeJobDir(draft.importJobId);
+        await clearPageSession(tx, draft.importJobId, 'cancelled');
+      }
+    }
+    if (draft.status === 'abandoned' && Object.keys(object(draft.data)).length === 0) return draft;
     return tx.patientIntakeDraft.update({
       where: { id },
-      data: { status: 'abandoned', version: { increment: 1 } },
+      data: { status: 'abandoned', data: {}, version: { increment: 1 } },
     });
   });
-  if (archived.importJobId) {
-    const job = await prisma.importJob.findUnique({
-      where: { id: archived.importJobId },
-      select: { status: true, manifest: true, createdPatientId: true },
-    });
-    if (
-      job &&
-      !job.createdPatientId &&
-      object(job.manifest).version === 1 &&
-      !PAGE_SESSION_CLOSED.includes(job.status)
-    ) {
-      // Best effort: la bozza è già archiviata; una sessione rimasta aperta scade comunque da sola.
-      await cancelPages(archived.importJobId).catch((error) =>
-        console.error(
-          'abandonDraft: session cancel failed:',
-          error instanceof Error ? error.name : 'unknown',
-        ),
-      );
-    }
-  }
-  return archived;
 }
 
 // ── F5 #124 — seed an intake draft from a finished AI extraction job ──────────

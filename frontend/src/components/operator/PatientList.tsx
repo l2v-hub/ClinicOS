@@ -1,5 +1,11 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { abandonDraft, listDrafts, type DraftResponse } from '../shared/intake/intakeDraftApi';
+import {
+  abandonDraft,
+  listIntakeWork,
+  type DraftResponse,
+  type PendingImport,
+} from '../shared/intake/intakeDraftApi';
+import { operatorImportApi } from '../shared/import/operatorImportApi';
 import {
   draftPatientName,
   draftResumePath,
@@ -128,16 +134,20 @@ export function PatientList({
   // Tornando all'elenco il fuoco torna su "Nuovo ingresso" (la card che lo aveva non c'è più).
   const [newPatientPath, setNewPatientPath] = useState<NewPatientPath | null>(null);
   const [resumeDraftId, setResumeDraftId] = useState<string | undefined>();
+  const [resumeImportId, setResumeImportId] = useState<string>();
+  const [pendingImports, setPendingImports] = useState<PendingImport[]>([]);
   const [drafts, setDrafts] = useState<DraftResponse[]>([]);
   const [draftError, setDraftError] = useState(false);
   const [draftRefresh, setDraftRefresh] = useState(0);
   useEffect(() => {
     if (!canIntake || newPatientPath) return;
     let active = true;
-    void listDrafts({ operatorId, operatorRole })
-      .then((items) => {
+    const operator = { operatorId, operatorRole };
+    void listIntakeWork(operator)
+      .then(({ drafts, pending }) => {
         if (active) {
-          setDrafts(items);
+          setDrafts(drafts);
+          setPendingImports(pending);
           setDraftError(false);
         }
       })
@@ -151,6 +161,7 @@ export function PatientList({
   // Una voce per paziente: la bozza più recente, con le precedenti dello stesso paziente sotto.
   const draftGroups = useMemo(() => groupDrafts(drafts), [drafts]);
   const [draftToDelete, setDraftToDelete] = useState<DraftResponse | null>(null);
+  const [importToDelete, setImportToDelete] = useState<PendingImport | null>(null);
   const [deletingDraft, setDeletingDraft] = useState(false);
   const [draftDeleteError, setDraftDeleteError] = useState('');
   function resumeDraft(draft: DraftResponse) {
@@ -158,15 +169,22 @@ export function PatientList({
     setNewPatientPath(draftResumePath(draft));
   }
   async function confirmDeleteDraft() {
-    if (!draftToDelete || deletingDraft) return;
+    if ((!draftToDelete && !importToDelete) || deletingDraft) return;
     setDeletingDraft(true);
     setDraftDeleteError('');
     try {
-      await abandonDraft(draftToDelete.id, { operatorId, operatorRole });
-      // La scheda non deve riaprire la bozza appena eliminata al prossimo «Nuovo ingresso a mano».
-      forgetManualDraft({ operatorId, operatorRole }, draftToDelete.id);
-      setDrafts((current) => current.filter((draft) => draft.id !== draftToDelete.id));
-      setDraftToDelete(null);
+      if (importToDelete) {
+        if (!operatorId || !operatorRole) throw new Error('Operatore richiesto.');
+        await operatorImportApi({ operatorId, operatorRole }).discard(importToDelete.id, true);
+        setPendingImports((current) => current.filter((entry) => entry.id !== importToDelete.id));
+        setImportToDelete(null);
+      } else if (draftToDelete) {
+        await abandonDraft(draftToDelete.id, { operatorId, operatorRole });
+        // La scheda non deve riaprire la bozza appena eliminata al prossimo «Nuovo ingresso a mano».
+        forgetManualDraft({ operatorId, operatorRole }, draftToDelete.id);
+        setDrafts((current) => current.filter((draft) => draft.id !== draftToDelete.id));
+        setDraftToDelete(null);
+      }
       setDraftRefresh((value) => value + 1);
       // Il pulsante che ha aperto la conferma non esiste più: il fuoco va a un punto stabile.
       window.requestAnimationFrame(() => newIntakeButtonRef.current?.focus());
@@ -331,15 +349,18 @@ export function PatientList({
     <NewPatientFlow
       initialPath={newPatientPath}
       resumeDraftId={resumeDraftId}
+      resumeImportId={resumeImportId}
       onClose={() => {
         focusNewIntakeRef.current = true;
         setNewPatientPath(null);
         setResumeDraftId(undefined);
+        setResumeImportId(undefined);
         setDraftRefresh((value) => value + 1);
       }}
       onDone={(patientId, moduleTabId, path) => {
         setNewPatientPath(null);
         setResumeDraftId(undefined);
+        setResumeImportId(undefined);
         setDraftRefresh((value) => value + 1);
         if (path === 'documenti' || !patientId) void loadPage(undefined, false);
         onImported?.(patientId, moduleTabId);
@@ -448,9 +469,9 @@ export function PatientList({
         </p>
       )}
 
-      {canIntake && (draftGroups.length > 0 || draftError) && (
+      {canIntake && (drafts.length > 0 || pendingImports.length > 0 || draftError) && (
         <section className="plist-card plist-drafts" aria-label="Ingressi in bozza">
-          <h2>Ingressi in bozza · dati da completare</h2>
+          <h2>Ingressi in sospeso ({drafts.length + pendingImports.length})</h2>
           {draftError ? (
             <p role="alert">
               Bozze non disponibili.{' '}
@@ -458,74 +479,116 @@ export function PatientList({
                 Riprova
               </button>
             </p>
-          ) : (
-            <ul className="plist-drafts__list">
-              {draftGroups.map(({ primary, older }) => {
-                const name = draftPatientName(primary);
-                const row = (draft: DraftResponse, previous: boolean) => (
-                  <div className="plist-draft__row">
-                    <button
-                      type="button"
-                      className="ds-btn ds-btn--secondary ds-btn--wrap plist-draft__resume"
-                      onClick={() => resumeDraft(draft)}
-                    >
-                      {previous ? 'Riprendi bozza precedente' : `Riprendi bozza · ${name}`}
-                    </button>
-                    <span className="plist-draft__meta">
-                      {draftResumePath(draft) === 'documenti' ? 'Da documenti' : 'A mano'}
-                      {draftUpdatedLabel(draft) && ` · aggiornata ${draftUpdatedLabel(draft)}`}
-                    </span>
-                    <button
-                      type="button"
-                      className="ds-icon-btn plist-draft__delete"
-                      aria-label={`Elimina la bozza${previous ? ' precedente' : ''} di ${name}`}
-                      title="Elimina bozza"
-                      onClick={() => {
-                        setDraftDeleteError('');
-                        setDraftToDelete(draft);
-                      }}
-                    >
-                      <IcoTrash />
-                    </button>
-                  </div>
-                );
-                return (
-                  <li key={primary.id} className="plist-draft" data-draft-id={primary.id}>
-                    {row(primary, false)}
-                    {older.length > 0 && (
-                      <details className="plist-draft__older">
-                        <summary>
-                          {older.length === 1
-                            ? '1 bozza precedente dello stesso paziente'
-                            : `${older.length} bozze precedenti dello stesso paziente`}
-                        </summary>
-                        <p className="plist-draft__hint">
-                          La bozza qui sopra è la più recente. Le precedenti restano qui finché non
-                          le riprendi o le elimini.
-                        </p>
-                        {older.map((draft) => (
-                          <div key={draft.id} data-draft-id={draft.id}>
-                            {row(draft, true)}
-                          </div>
-                        ))}
-                      </details>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          ) : null}
+          <ul className="plist-drafts__list">
+            {pendingImports.map((entry) => (
+              <li key={entry.id} className="plist-draft">
+                <div className="plist-draft__row">
+                  <button
+                    type="button"
+                    className="ds-btn ds-btn--secondary ds-btn--wrap plist-draft__resume"
+                    onClick={() => {
+                      setResumeImportId(entry.id);
+                      setNewPatientPath('documenti');
+                    }}
+                  >
+                    Riprendi importazione · {entry.filename ?? 'Lettera di dimissione'}
+                  </button>
+                  <span className="plist-draft__meta">
+                    {entry.status === 'review_ready'
+                      ? 'Da rivedere'
+                      : ['queued_pages', 'processing_pages'].includes(entry.status)
+                        ? 'In elaborazione'
+                        : ['failed', 'retryable_error'].includes(entry.status)
+                          ? 'Errore di elaborazione'
+                          : 'Documenti'}
+                    {' · aggiornata '}
+                    {new Date(entry.updatedAt).toLocaleString('it-IT')}
+                  </span>
+                  <button
+                    type="button"
+                    className="ds-icon-btn plist-draft__delete"
+                    aria-label={`Elimina la bozza di ${entry.filename ?? 'questa importazione'}`}
+                    title="Elimina bozza"
+                    onClick={() => {
+                      setDraftDeleteError('');
+                      setImportToDelete(entry);
+                    }}
+                  >
+                    <IcoTrash />
+                  </button>
+                </div>
+              </li>
+            ))}
+            {draftGroups.map(({ primary, older }) => {
+              const name = draftPatientName(primary);
+              const row = (draft: DraftResponse, previous: boolean) => (
+                <div className="plist-draft__row">
+                  <button
+                    type="button"
+                    className="ds-btn ds-btn--secondary ds-btn--wrap plist-draft__resume"
+                    onClick={() => resumeDraft(draft)}
+                  >
+                    {previous ? 'Riprendi bozza precedente' : `Riprendi bozza · ${name}`}
+                  </button>
+                  <span className="plist-draft__meta">
+                    {draftResumePath(draft) === 'documenti' ? 'Da documenti' : 'A mano'}
+                    {draftUpdatedLabel(draft) && ` · aggiornata ${draftUpdatedLabel(draft)}`}
+                  </span>
+                  <button
+                    type="button"
+                    className="ds-icon-btn plist-draft__delete"
+                    aria-label={`Elimina la bozza${previous ? ' precedente' : ''} di ${name}`}
+                    title="Elimina bozza"
+                    onClick={() => {
+                      setDraftDeleteError('');
+                      setDraftToDelete(draft);
+                    }}
+                  >
+                    <IcoTrash />
+                  </button>
+                </div>
+              );
+              return (
+                <li key={primary.id} className="plist-draft" data-draft-id={primary.id}>
+                  {row(primary, false)}
+                  {older.length > 0 && (
+                    <details className="plist-draft__older">
+                      <summary>
+                        {older.length === 1
+                          ? '1 bozza precedente dello stesso paziente'
+                          : `${older.length} bozze precedenti dello stesso paziente`}
+                      </summary>
+                      <p className="plist-draft__hint">
+                        La bozza qui sopra è la più recente. Le precedenti restano qui finché non le
+                        riprendi o le elimini.
+                      </p>
+                      {older.map((draft) => (
+                        <div key={draft.id} data-draft-id={draft.id}>
+                          {row(draft, true)}
+                        </div>
+                      ))}
+                    </details>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         </section>
       )}
 
       <ConfirmDialog
-        open={draftToDelete !== null}
+        open={draftToDelete !== null || importToDelete !== null}
         title="Eliminare la bozza?"
         message={
           <>
-            La bozza di <strong>{draftToDelete ? draftPatientName(draftToDelete) : ''}</strong> e i
-            documenti caricati al suo interno non saranno più disponibili. Nessun paziente viene
-            creato o modificato.
+            Tutti i dati provvisori e gli allegati di{' '}
+            <strong>
+              {draftToDelete
+                ? draftPatientName(draftToDelete)
+                : (importToDelete?.filename ?? 'questa importazione')}
+            </strong>{' '}
+            verranno eliminati definitivamente.
             {draftDeleteError && (
               <span role="alert" className="plist-draft__error">
                 {' '}
@@ -537,7 +600,10 @@ export function PatientList({
         confirmLabel="Elimina bozza"
         busy={deletingDraft}
         onConfirm={() => void confirmDeleteDraft()}
-        onCancel={() => setDraftToDelete(null)}
+        onCancel={() => {
+          setDraftToDelete(null);
+          setImportToDelete(null);
+        }}
       />
 
       <section className="plist-card plist-list" aria-label="Elenco pazienti">

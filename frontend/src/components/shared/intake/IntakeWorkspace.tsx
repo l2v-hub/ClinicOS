@@ -116,6 +116,7 @@ interface IntakeWorkspaceProps {
   manualDraftId?: string;
   /** When provided, return to the import review from the footer. */
   onBackToDocuments?: () => void;
+  onReloadDocuments?: () => void;
   /** Authenticated original remains available after import review handoff. */
   importDocuments?: {
     job: import('../import/importSessionTypes').ImportJob;
@@ -134,6 +135,7 @@ export function IntakeWorkspace({
   importDraftId,
   manualDraftId,
   onBackToDocuments,
+  onReloadDocuments,
   importDocuments,
 }: IntakeWorkspaceProps) {
   const op = { operatorId, operatorRole };
@@ -964,6 +966,16 @@ export function IntakeWorkspace({
             {operatoreNome ? ` · ${operatoreNome}` : ''}
           </p>
         </div>
+        {onReloadDocuments && (
+          <button
+            type="button"
+            className="ds-btn ds-btn--secondary"
+            disabled={submitting}
+            onClick={() => void saveAndClose(onReloadDocuments)}
+          >
+            Ricarica lettera
+          </button>
+        )}
         {importDocuments && !docPanel && (
           <button
             type="button"

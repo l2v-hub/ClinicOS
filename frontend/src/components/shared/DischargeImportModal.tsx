@@ -15,7 +15,7 @@ import {
   isUnavailableSession,
 } from './import/importSessionRecovery';
 import { operatorImportApi } from './import/operatorImportApi';
-import { importSessionMemory } from './import/importSessionMemory';
+import { ImportSessionMemory } from './import/importSessionMemory';
 import { ImportSourceCache } from './import/importSourceCache';
 import {
   activeImport,
@@ -30,6 +30,7 @@ interface Props {
   open: boolean;
   presentation?: 'dialog' | 'page';
   initialDraftId?: string;
+  initialImportId?: string;
   onClose(): void;
   /** Paziente creato o aggiornato dall'import e, se scelto nel wizard, il modulo da aprire. */
   onImported?(patientId?: string, moduleTabId?: string): void;
@@ -52,6 +53,7 @@ function ImportSession({
   onImported,
   actor,
   initialDraftId,
+  initialImportId,
   presentation = 'dialog',
 }: Props & { actor: ImportActor }) {
   const title = useId();
@@ -69,6 +71,14 @@ function ImportSession({
   // eliminarla e ripetere l'importazione. Da qui la finestra lavora su una sessione nuova.
   const [draftReplaced, setDraftReplaced] = useState(false);
   const resumeDraftId = draftReplaced ? undefined : initialDraftId;
+  const resumeImportId = draftReplaced ? undefined : initialImportId;
+  const [importSessionMemory] = useState(
+    () =>
+      new ImportSessionMemory(
+        () => null,
+        () => crypto.randomUUID(),
+      ),
+  );
   const [creation, setCreation] = useState<'pending' | 'created' | null>(null);
   const [retryMutation, setRetryMutation] = useState<(() => Promise<ImportJob>) | null>(null);
   const active = useRef(true);
@@ -99,7 +109,7 @@ function ImportSession({
     pendingNavigation.current?.(false);
     pendingNavigation.current = null;
     setCloseSavePending(false);
-    if (step === 'review' && !job?.review.draftId) {
+    if (job?.manifest.pages.length || job?.review.draftId) {
       setCloseRequested(true);
       return;
     }
@@ -188,10 +198,9 @@ function ImportSession({
           if (draft.status !== 'draft') throw new Error('Questa bozza è già stata confermata.');
           return api.get(draft.importJobId);
         })
-      : importSessionMemory.open(
-          { operatorId: actor.operatorId, operatorRole: actor.operatorRole },
-          api,
-        );
+      : resumeImportId
+        ? api.get(resumeImportId)
+        : importSessionMemory.open(actor, api);
     void opening
       .then(async (value) => {
         if (!alive) return;
@@ -227,6 +236,8 @@ function ImportSession({
     actor.operatorId,
     actor.operatorRole,
     resumeDraftId,
+    resumeImportId,
+    importSessionMemory,
     attempt,
     updateJob,
     invalidateSession,
@@ -322,6 +333,16 @@ function ImportSession({
       setStep('documents');
     }
   }
+  async function reloadLetter() {
+    if (
+      !window.confirm(
+        'Tornare al caricamento? Potrai sostituire le pagine e rivedere i dati estratti dalla nuova lettera. Le modifiche salvate saranno confrontate con la nuova estrazione.',
+      )
+    )
+      return;
+    if (step === 'workspace') setStep('review');
+    await reopen();
+  }
   async function backFromDraft() {
     if (!job) return;
     let sessionRead = true;
@@ -344,16 +365,17 @@ function ImportSession({
       !job ||
       busyRef.current ||
       !window.confirm(
-        'Eliminare questa sessione e le sue pagine? Una bozza già esistente conserva i dati manuali, ma non potrà più essere confermata da questa sessione.',
+        'Eliminare definitivamente tutti i dati provvisori e gli allegati di questo ingresso?',
       )
     )
       return;
     busyRef.current = true;
     setBusy(true);
     try {
-      await api.discard(job.id);
+      if (job.review.draftId) await abandonDraft(job.review.draftId, actor);
+      else await api.discard(job.id, true);
       importSessionMemory.clear(actor);
-      onClose();
+      finishClose();
     } catch (e) {
       if (isUnavailableSession(e)) invalidateSession();
       setError(importFailureMessage(e));
@@ -369,19 +391,48 @@ function ImportSession({
     onImported?.(patientId, moduleTabId);
     onClose();
   }
+  const closeDialog =
+    closeRequested &&
+    createPortal(
+      <ConfirmDialog
+        open={closeRequested}
+        title="Uscire da questo ingresso?"
+        message="Puoi riprendere il lavoro da Ingressi in sospeso."
+        tone="primary"
+        confirmLabel="Salva e chiudi"
+        cancelLabel="Continua l’ingresso"
+        busy={busy}
+        onCancel={cancelClose}
+        alternativeAction={{ label: 'Elimina bozza', onClick: () => void discard() }}
+        onConfirm={() => {
+          if (!reviewCanSave || job?.review.draftId) {
+            finishClose();
+            return;
+          }
+          setCloseRequested(false);
+          setCloseSavePending(true);
+          reviewSave.current?.();
+        }}
+      />,
+      document.body,
+    );
   if (step === 'workspace' && draftId)
     return (
-      <IntakeWorkspace
-        open
-        presentation={presentation}
-        onClose={onClose}
-        onCreated={completed}
-        operatorId={actor.operatorId}
-        operatorRole={actor.operatorRole}
-        importDraftId={draftId}
-        importDocuments={job ? { job, api } : undefined}
-        onBackToDocuments={() => void backFromDraft()}
-      />
+      <>
+        <IntakeWorkspace
+          open
+          presentation={presentation}
+          onClose={requestClose}
+          onCreated={completed}
+          operatorId={actor.operatorId}
+          operatorRole={actor.operatorRole}
+          importDraftId={draftId}
+          importDocuments={job ? { job, api } : undefined}
+          onBackToDocuments={() => void backFromDraft()}
+          onReloadDocuments={() => void reloadLetter()}
+        />
+        {closeDialog}
+      </>
     );
   return (
     <AccessibleDialogSurface
@@ -396,7 +447,7 @@ function ImportSession({
           return false;
         }
         setNavigationNotice('');
-        if (step === 'review' && !job?.review.draftId) {
+        if (job?.manifest.pages.length || job?.review.draftId) {
           setCloseRequested(true);
           return new Promise<boolean>((resolve) => {
             pendingNavigation.current = resolve;
@@ -465,7 +516,11 @@ function ImportSession({
                     setError('');
                     setAttempt((value) => value + 1);
                   };
-                  if (!resumeDraftId) return restart();
+                  if (!resumeDraftId) {
+                    setDraftReplaced(true);
+                    restart();
+                    return;
+                  }
                   // Una sola bozza per paziente: la nuova importazione SOSTITUISCE questa bozza,
                   // non le si affianca. È un gesto esplicito dell'operatore (etichetta del tasto).
                   setBusy(true);
@@ -500,31 +555,7 @@ function ImportSession({
             ))}
         </div>
       )}
-      {closeRequested &&
-        createPortal(
-          <ConfirmDialog
-            open={closeRequested}
-            title="Chiudere l'importazione?"
-            message={
-              reviewCanSave
-                ? 'Puoi salvare la bozza o chiudere senza salvarla. La sessione documenti resta recuperabile.'
-                : 'Decidi e salva tutti i conflitti prima di salvare una bozza. Puoi comunque chiudere: la sessione documenti resta recuperabile.'
-            }
-            tone="primary"
-            confirmLabel="Salva bozza e chiudi"
-            confirmDisabled={!reviewCanSave}
-            cancelLabel="Continua la revisione"
-            busy={busy}
-            onCancel={cancelClose}
-            alternativeAction={{ label: 'Chiudi senza salvare', onClick: finishClose }}
-            onConfirm={() => {
-              setCloseRequested(false);
-              setCloseSavePending(true);
-              reviewSave.current?.();
-            }}
-          />,
-          document.body,
-        )}
+      {closeDialog}
       {opening && (
         <p role="status">
           {creation === 'pending'
@@ -595,13 +626,22 @@ function ImportSession({
         >
           Chiudi importazione
         </button>
+        {job && step === 'review' && (
+          <button
+            className="btn-secondary btn-sm"
+            disabled={busy}
+            onClick={() => void reloadLetter()}
+          >
+            Ricarica lettera
+          </button>
+        )}
         {job && (
           <button
             className="btn-danger btn-sm"
             disabled={busy || pendingUpload}
             onClick={() => void discard()}
           >
-            Elimina sessione
+            Elimina bozza
           </button>
         )}
       </footer>
