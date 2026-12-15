@@ -104,6 +104,7 @@ interface IntakeWorkspaceProps {
   open: boolean;
   presentation?: 'dialog' | 'page';
   onClose: () => void;
+  onBeforeLeave?: () => Promise<boolean>;
   /** #243: moduleTabId is the id of the module card selected in step 4 (Moduli), if any —
    * lets the caller navigate the newly created patient straight to that module's flow. */
   onCreated?: (patientId: string, moduleTabId?: string) => void;
@@ -128,6 +129,7 @@ export function IntakeWorkspace({
   open,
   presentation = 'dialog',
   onClose,
+  onBeforeLeave,
   onCreated,
   operatoreNome,
   operatorId,
@@ -926,8 +928,9 @@ export function IntakeWorkspace({
           );
           return false;
         }
-        if (saveState !== 'saving' && saveState !== 'error') return true;
-        return saveAndClose(() => {});
+        if ((saveState === 'saving' || saveState === 'error') && !(await saveAndClose(() => {})))
+          return false;
+        return onBeforeLeave ? onBeforeLeave() : true;
       }}
       labelledBy="patient-intake-dialog-title"
       onClose={() => void saveAndClose()}

@@ -93,6 +93,13 @@ function ImportSession({
     onClose();
     resolve?.(true);
   }
+  function askBeforeLeaving() {
+    setCloseRequested(true);
+    return new Promise<boolean>((resolve) => {
+      pendingNavigation.current?.(false);
+      pendingNavigation.current = resolve;
+    });
+  }
   function cancelClose() {
     setCloseRequested(false);
     setCloseSavePending(false);
@@ -207,7 +214,11 @@ function ImportSession({
         updateJob(value);
         sessionRead = false;
         setCreation((current) => (current === 'pending' ? 'created' : current));
-        if (value.review.draftId && value.review.draftSourceIsCurrent) {
+        if (
+          value.status === 'review_ready' &&
+          value.review.draftId &&
+          value.review.draftSourceIsCurrent
+        ) {
           setDraftId(value.review.draftId);
           setStep('workspace');
         } else if (value.status === 'review_ready') {
@@ -423,6 +434,7 @@ function ImportSession({
           open
           presentation={presentation}
           onClose={requestClose}
+          onBeforeLeave={askBeforeLeaving}
           onCreated={completed}
           operatorId={actor.operatorId}
           operatorRole={actor.operatorRole}
@@ -447,12 +459,7 @@ function ImportSession({
           return false;
         }
         setNavigationNotice('');
-        if (job?.manifest.pages.length || job?.review.draftId) {
-          setCloseRequested(true);
-          return new Promise<boolean>((resolve) => {
-            pendingNavigation.current = resolve;
-          });
-        }
+        if (job?.manifest.pages.length || job?.review.draftId) return askBeforeLeaving();
         return true;
       }}
       labelledBy={title}
