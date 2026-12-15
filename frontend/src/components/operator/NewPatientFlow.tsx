@@ -69,6 +69,7 @@ interface Props {
   /** Percorso già scelto (pagina Nuovo ingresso): niente finestra di scelta. */
   initialPath?: NewPatientPath;
   resumeDraftId?: string;
+  resumeImportId?: string;
 }
 
 /** Ingresso unico "Nuovo paziente": la scelta, poi l'import dei documenti o il wizard manuale.
@@ -81,6 +82,7 @@ export function NewPatientFlow({
   operatoreNome,
   initialPath,
   resumeDraftId,
+  resumeImportId,
 }: Props) {
   const [path, setPath] = useState<NewPatientPath | null>(initialPath ?? null);
   const presentation = initialPath ? 'page' : 'dialog';
@@ -94,6 +96,7 @@ export function NewPatientFlow({
           <DischargeImportModal
             presentation={presentation}
             initialDraftId={resumeDraftId}
+            initialImportId={resumeImportId}
             open
             onClose={onClose}
             onImported={(patientId, moduleTabId) => onDone(patientId, moduleTabId, 'documenti')}

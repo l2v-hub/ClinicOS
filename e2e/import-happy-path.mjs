@@ -130,6 +130,22 @@ try {
       await page.waitForTimeout(1200);
       await page.screenshot({ path: resolve(outDir, `${tag}-1-upload.png`) });
 
+      // Leaving an uploaded session keeps it visible without making it the next import.
+      const closeImport = page.getByRole('button', { name: 'Chiudi importazione', exact: true });
+      await closeImport.click();
+      await page.getByRole('button', { name: 'Salva e chiudi', exact: true }).click();
+      const pending = page.getByRole('button', {
+        name: /Riprendi importazione.*dimissione-sintetica/i,
+      });
+      await pending.waitFor({ state: 'visible' });
+      await page.getByText('Importa dimissione').first().click();
+      await page.locator('input[type=file][multiple]').waitFor({ state: 'attached' });
+      const processImport = page.getByRole('button', { name: /Avvia elaborazione/i });
+      if ((await processImport.count()) && (await processImport.isEnabled()))
+        throw new Error('Un nuovo ingresso ha riaperto i documenti dell’importazione sospesa');
+      await closeImport.click();
+      await pending.click();
+
       // Extraction -> narrative sections review (ImportSectionsReview).
       await page.getByRole('button', { name: /Avvia elaborazione/i }).click();
       const demo = page.locator('[data-testid="srev-PATIENT_DEMOGRAPHICS"]');

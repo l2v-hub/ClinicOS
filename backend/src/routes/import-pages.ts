@@ -191,7 +191,9 @@ router.post(
 router.post(
   '/:id/cancel',
   pageOnly,
-  handle(async (req, res) => res.json(await cancelPages(String(req.params.id)))),
+  handle(async (req, res) =>
+    res.json(await cancelPages(String(req.params.id), req.body?.standalone === true)),
+  ),
 );
 router.get(
   '/:id/result',

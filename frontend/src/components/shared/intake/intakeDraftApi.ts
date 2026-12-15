@@ -92,6 +92,28 @@ export async function listDrafts(op?: OperatorHeaders): Promise<DraftResponse[]>
   return response.json() as Promise<DraftResponse[]>;
 }
 
+export interface PendingImport {
+  id: string;
+  filename: string | null;
+  status: string;
+  updatedAt: string;
+}
+
+export async function listIntakeWork(
+  op?: OperatorHeaders,
+): Promise<{ drafts: DraftResponse[]; pending: PendingImport[] }> {
+  const response = await fetch(`${API_URL}/intake/drafts?includePending=1`, {
+    headers: buildHeaders(op),
+    cache: 'no-store',
+  });
+  if (!response.ok)
+    throw new DraftApiError(
+      'Impossibile caricare gli import in sospeso. Riprova.',
+      response.status,
+    );
+  return response.json();
+}
+
 export async function createDraft(
   source: 'manual' | 'import' = 'manual',
   op?: OperatorHeaders,

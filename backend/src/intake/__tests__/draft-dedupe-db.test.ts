@@ -3,7 +3,7 @@ import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { prisma } from '../../lib/prisma.js';
-import { abandonDraft, listDrafts, patchDraft } from '../draft-service.js';
+import { abandonDraft, listDrafts, listPendingImports, patchDraft } from '../draft-service.js';
 import { draftIdentityKey, duplicateOfIds } from '../draft-identity.js';
 
 const run = randomUUID().slice(0, 8);
@@ -27,6 +27,7 @@ after(async () => {
   await prisma.patientIntakeDraft.deleteMany({
     where: { OR: [{ id: { in: created } }, { createdById: { in: [OPERATOR, COLLEAGUE] } }] },
   });
+  await prisma.importJob.deleteMany({ where: { createdById: OPERATOR } });
 });
 
 test('draftIdentityKey: solo identità forte (CF valido oppure cognome+nome+data di nascita)', () => {
@@ -96,14 +97,14 @@ test('listDrafts segnala i doppioni dello stesso paziente con duplicateOfId', as
   assert.equal(theirs.find((row) => row.id === colleague.id)?.duplicateOfId, null);
 });
 
-test('abandonDraft archivia senza cancellare, è idempotente e rifiuta le bozze confermate', async () => {
+test('abandonDraft rimuove i dati provvisori, è idempotente e rifiuta le bozze confermate', async () => {
   const row = await draft({ lastName: 'Archiviata', firstName: run, dateOfBirth: '1940-01-01' });
   const archived = await abandonDraft(row.id);
   assert.equal(archived.status, 'abandoned');
   assert.equal(archived.version, row.version + 1);
   assert.equal((await abandonDraft(row.id)).version, archived.version, 'seconda chiamata: no-op');
   const stored = await prisma.patientIntakeDraft.findUnique({ where: { id: row.id } });
-  assert.deepEqual(stored?.data, row.data, 'i dati restano a DB');
+  assert.deepEqual(stored?.data, {}, 'i dati provvisori vengono rimossi');
   assert.equal(
     (await listDrafts(OPERATOR)).some((item) => item.id === row.id),
     false,
@@ -126,4 +127,61 @@ test('abandonDraft archivia senza cancellare, è idempotente e rifiuta le bozze 
     abandonDraft(`missing-${run}`),
     (error: { kind?: string }) => error.kind === 'not_found',
   );
+});
+
+test('mostra gli import con allegati e rimuove il contenuto della bozza collegata', async () => {
+  const job = await prisma.importJob.create({
+    data: {
+      createdById: OPERATOR,
+      status: 'review_ready',
+      maxFiles: 1,
+      maxTotalBytes: 100,
+      expiresAt: new Date(Date.now() + 60000),
+      manifest: { version: 1, groups: [], pages: [] },
+      resultData: { text: 'Dati sintetici' },
+    },
+  });
+  assert.equal(
+    (await listPendingImports(OPERATOR)).some((entry) => entry.id === job.id),
+    false,
+  );
+  await prisma.importDocument.create({
+    data: {
+      jobId: job.id,
+      filename: 'sintetico.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 1,
+      sha256: 'synthetic',
+      storagePath: '',
+      dataBase64: 'AA==',
+    },
+  });
+  assert.equal(
+    (await listPendingImports(OPERATOR)).find((entry) => entry.id === job.id)?.filename,
+    'sintetico.pdf',
+  );
+  assert.equal(
+    (await listPendingImports(COLLEAGUE)).some((entry) => entry.id === job.id),
+    false,
+  );
+  const row = await prisma.patientIntakeDraft.create({
+    data: {
+      createdById: OPERATOR,
+      source: 'import',
+      importJobId: job.id,
+      data: { anagrafica: { firstName: 'Sintetico' } },
+    },
+  });
+  assert.equal(
+    (await listPendingImports(OPERATOR)).some((entry) => entry.id === job.id),
+    false,
+  );
+  assert.deepEqual((await abandonDraft(row.id)).data, {});
+  const wiped = await prisma.importJob.findUniqueOrThrow({
+    where: { id: job.id },
+    include: { documents: true },
+  });
+  assert.equal(wiped.status, 'cancelled');
+  assert.equal(wiped.resultData, null);
+  assert.deepEqual(wiped.documents, []);
 });

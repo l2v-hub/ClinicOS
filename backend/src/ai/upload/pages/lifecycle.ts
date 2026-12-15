@@ -156,11 +156,23 @@ export async function reopenPages(jobId: string, body: unknown) {
   });
   return getPageJob(jobId);
 }
-export async function cancelPages(jobId: string) {
+export async function cancelPages(jobId: string, standalone = false) {
   await prisma.$transaction(async (tx) => {
     const job = await lockJob(tx, jobId);
     if (job.status === 'confirmed')
       throw new ImportSessionError(409, 'session_closed', 'Sessione già confermata');
+    if (standalone) {
+      const draft = await tx.patientIntakeDraft.findUnique({
+        where: { importJobId: jobId },
+        select: { id: true },
+      });
+      if (draft)
+        throw new ImportSessionError(
+          409,
+          'draft_linked',
+          'Importazione collegata a una bozza. Aggiorna gli ingressi in sospeso.',
+        );
+    }
     if (job.status !== 'cancelled') await clearPageSession(tx, jobId, 'cancelled');
   });
   return getPageJob(jobId);

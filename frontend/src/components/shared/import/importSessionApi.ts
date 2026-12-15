@@ -185,7 +185,7 @@ export class ImportSessionApi {
   review(id: string, source: ImportSource, decisions: ConflictDecision[]) {
     return this.json<{ job: ImportJob }>(`/${id}/review`, 'PUT', { ...source, decisions });
   }
-  async discard(id: string) {
-    await this.json(`/${id}/cancel`, 'POST');
+  async discard(id: string, standalone = false) {
+    await this.json(`/${id}/cancel`, 'POST', standalone ? { standalone } : undefined);
   }
 }

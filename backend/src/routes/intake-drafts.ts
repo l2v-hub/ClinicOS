@@ -6,6 +6,7 @@ import {
   getDraft,
   patchDraft,
   listDrafts,
+  listPendingImports,
   seedDraftFromImport,
   abandonDraft,
 } from '../intake/draft-service.js';
@@ -105,6 +106,10 @@ intakeDraftsRouter.get('/', async (req, res) => {
   try {
     const op = (req as AuthedRequest).operator;
     const drafts = await listDrafts(op?.id);
+    if (req.query.includePending === '1') {
+      if (!op?.id) return res.status(403).json({ error: 'Operatore richiesto' });
+      return res.status(200).json({ drafts, pending: await listPendingImports(op.id) });
+    }
     return res.status(200).json(drafts);
   } catch (err) {
     return handleError(res, err);
@@ -123,8 +128,8 @@ intakeDraftsRouter.get('/:id', async (req, res) => {
 });
 
 // PATCH /intake/drafts/:id — autosave: shallow-merge top-level keys into data.
-// Il solo corpo `{ "status": "abandoned" }` è «Elimina bozza»: archivia la bozza (stato abandoned,
-// la riga resta a DB) e annulla la sessione documenti ancora aperta. Stessa capability
+// Il solo corpo `{ "status": "abandoned" }` è «Elimina bozza»: svuota la bozza (stato abandoned)
+// e rimuove i dati temporanei della sessione documenti collegata. Stessa capability
 // dell'autosalvataggio: chi può modificare la propria bozza può anche scartarla.
 intakeDraftsRouter.patch('/:id', async (req, res) => {
   try {

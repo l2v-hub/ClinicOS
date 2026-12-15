@@ -104,6 +104,7 @@ interface IntakeWorkspaceProps {
   open: boolean;
   presentation?: 'dialog' | 'page';
   onClose: () => void;
+  onBeforeLeave?: () => Promise<boolean>;
   /** #243: moduleTabId is the id of the module card selected in step 4 (Moduli), if any —
    * lets the caller navigate the newly created patient straight to that module's flow. */
   onCreated?: (patientId: string, moduleTabId?: string) => void;
@@ -116,6 +117,7 @@ interface IntakeWorkspaceProps {
   manualDraftId?: string;
   /** When provided, return to the import review from the footer. */
   onBackToDocuments?: () => void;
+  onReloadDocuments?: () => void;
   /** Authenticated original remains available after import review handoff. */
   importDocuments?: {
     job: import('../import/importSessionTypes').ImportJob;
@@ -127,6 +129,7 @@ export function IntakeWorkspace({
   open,
   presentation = 'dialog',
   onClose,
+  onBeforeLeave,
   onCreated,
   operatoreNome,
   operatorId,
@@ -134,6 +137,7 @@ export function IntakeWorkspace({
   importDraftId,
   manualDraftId,
   onBackToDocuments,
+  onReloadDocuments,
   importDocuments,
 }: IntakeWorkspaceProps) {
   const op = { operatorId, operatorRole };
@@ -924,8 +928,9 @@ export function IntakeWorkspace({
           );
           return false;
         }
-        if (saveState !== 'saving' && saveState !== 'error') return true;
-        return saveAndClose(() => {});
+        if ((saveState === 'saving' || saveState === 'error') && !(await saveAndClose(() => {})))
+          return false;
+        return onBeforeLeave ? onBeforeLeave() : true;
       }}
       labelledBy="patient-intake-dialog-title"
       onClose={() => void saveAndClose()}
@@ -964,6 +969,16 @@ export function IntakeWorkspace({
             {operatoreNome ? ` · ${operatoreNome}` : ''}
           </p>
         </div>
+        {onReloadDocuments && (
+          <button
+            type="button"
+            className="ds-btn ds-btn--secondary"
+            disabled={submitting}
+            onClick={() => void saveAndClose(onReloadDocuments)}
+          >
+            Ricarica lettera
+          </button>
+        )}
         {importDocuments && !docPanel && (
           <button
             type="button"
