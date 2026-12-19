@@ -1,4 +1,9 @@
 .cdp-preview.app-shell {
+  --cdp-content-width: 1280px;
+  --cdp-outer-gutter: max(
+    var(--ds-page-gutter, 24px),
+    calc((100% - var(--cdp-content-width)) / 2 + var(--ds-page-gutter, 24px))
+  );
   display: block;
   min-height: 100dvh;
   background: var(--bg);
@@ -12,7 +17,7 @@
   justify-content: space-between;
   align-items: center;
   gap: var(--ds-space-2, 8px);
-  padding: var(--ds-space-3, 12px) var(--ds-page-gutter, 24px);
+  padding: var(--ds-space-3, 12px) var(--cdp-outer-gutter);
   color: #fff;
   background: var(--sidebar-bg);
 }
@@ -25,8 +30,11 @@
 .cdp-brand span {
   font-size: var(--ds-body-font);
 }
+.cdp-preview > .top-nav {
+  margin-inline: var(--cdp-outer-gutter);
+}
 .cdp-main {
-  max-width: 1280px;
+  max-width: var(--cdp-content-width);
   margin-inline: auto;
   padding: var(--ds-page-gutter, 24px);
 }

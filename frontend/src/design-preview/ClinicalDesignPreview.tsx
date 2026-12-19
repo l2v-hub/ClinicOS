@@ -213,6 +213,9 @@ export default function ClinicalDesignPreview() {
             <PageHeader
               title="Ingresso paziente"
               subtitle="Ada Verdi · Revisione della lettera di dimissione"
+              actions={
+                <span className="cdp-allergy-label">Allergia documentata · penicilline</span>
+              }
             />
             <div className="intake-page__grid cdp-intake">
               <IntakeIndex
