@@ -109,7 +109,7 @@ test('overview is three columns on wide screens, two on tablet and one on phone'
   );
   assert.match(
     topNavStyles,
-    /\.top-nav--level3 \.top-nav__item\.is-active::after\s*\{[\s\S]*?background: #2f6bed/,
+    /\.top-nav--level3 \.top-nav__item\.is-active::after\s*\{[\s\S]*?background: var\(--ds-brand\)/,
   );
 });
 

@@ -28,21 +28,15 @@
   --ds-field-font: 14px;
   --ds-control-px: 12px;
   --ds-icon-size: 18px;
-  --ds-card-padding: 16px;
-  --ds-layout-gap: 16px;
+  --ds-card-padding: var(--ds-space-4);
+  --ds-layout-gap: var(--ds-space-4);
   --ds-radius: 8px;
   --ds-card-radius: 12px;
   --ds-border-w: 2px;
-  --ds-border: #e1e7f0;
-  --ds-border-strong: #c9d3e1;
-  --ds-blue: #2f6bed;
-  --ds-blue-active: #1d4fc4;
-  --ds-blue-tint: #eaf1fe;
-  --ds-surface: #ffffff;
-  --ds-surface-2: #f5f7fb;
-  --ds-text: #16202e;
-  --ds-text-muted: #5a6b80;
-  --ds-focus: 3px solid #245bb5;
+  --ds-blue: var(--ds-brand);
+  --ds-blue-active: var(--ds-brand-active);
+  --ds-blue-tint: var(--ds-brand-tint);
+  --ds-focus: 3px solid var(--ds-brand);
   /* Tinta AI (HMI 1, scheda d'ingresso): campi scritti dall'AI, etichetta "AI", lettura in corso. */
   --ds-ai: #6a3fd0;
   --ds-ai-strong: #5329b3;

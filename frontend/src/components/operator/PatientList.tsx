@@ -393,7 +393,6 @@ export function PatientList({
         }
       />
 
-      {/* HMI 1: card "Nuovo ingresso", come il prototipo */}
       {canIntake && (
         <section className="plist-card plist-new" aria-labelledby="plist-new-title">
           <span className="plist-new__ico" aria-hidden="true">
@@ -403,7 +402,7 @@ export function PatientList({
           </span>
           <div className="plist-new__text">
             <h2 id="plist-new-title">Nuovo ingresso</h2>
-            <p>Da lettera di dimissione, foto o a mano: l’AI compila i dati, tu li verifichi.</p>
+            <p>Carica una lettera o una foto, oppure compila l’ingresso a mano.</p>
           </div>
           <div className="plist-new__actions">
             <AIImportStatus
@@ -428,25 +427,13 @@ export function PatientList({
         </section>
       )}
 
-      {/* Errore verifica impostazioni (niente fallimenti silenziosi — FR-018) */}
       {(settingsError || pageError) && (
-        <div
-          role="alert"
-          style={{
-            padding: '8px 12px',
-            borderRadius: 6,
-            background: 'var(--red-bg)',
-            color: 'var(--red)',
-            fontSize: '0.85rem',
-            marginBottom: 12,
-          }}
-        >
+        <div className="patient-roster-status patient-roster-status--error" role="alert">
           {settingsError || pageError}
           {pageError && (
             <button
               type="button"
               className="link-btn"
-              style={{ marginLeft: 12 }}
               onClick={() => void loadPage(undefined, false)}
             >
               Riprova
@@ -470,8 +457,10 @@ export function PatientList({
       )}
 
       {canIntake && (drafts.length > 0 || pendingImports.length > 0 || draftError) && (
-        <section className="plist-card plist-drafts" aria-label="Ingressi in bozza">
-          <h2>Ingressi in sospeso ({drafts.length + pendingImports.length})</h2>
+        <details className="plist-card plist-drafts" open>
+          <summary className="plist-drafts__summary">
+            <h2>Ingressi in sospeso ({drafts.length + pendingImports.length})</h2>
+          </summary>
           {draftError ? (
             <p role="alert">
               Bozze non disponibili.{' '}
@@ -574,7 +563,7 @@ export function PatientList({
               );
             })}
           </ul>
-        </section>
+        </details>
       )}
 
       <ConfirmDialog
@@ -745,23 +734,16 @@ export function PatientList({
 
         {/* Empty state */}
         {!loading && !pageError && pazienti.length === 0 && (
-          <div className="empty-state-card" style={{ textAlign: 'center', padding: '48px 32px' }}>
+          <div className="empty-state-card plist-empty">
             <div className="empty-state-card__ico" aria-hidden="true">
               <IcoUser />
             </div>
-            <h3 style={{ marginBottom: 8, fontSize: 18 }}>
+            <h3>
               {ricerca || filtroSesso !== 'tutti'
                 ? 'Nessun paziente trovato'
                 : 'Nessun paziente presente'}
             </h3>
-            <p
-              style={{
-                color: 'var(--text-muted)',
-                marginBottom: 24,
-                maxWidth: 360,
-                margin: '0 auto 24px',
-              }}
-            >
+            <p>
               {ricerca || filtroSesso !== 'tutti'
                 ? 'Prova a modificare la ricerca o i filtri.'
                 : 'Non ci sono ancora pazienti registrati. Aggiungi il primo paziente per iniziare.'}
@@ -797,7 +779,7 @@ export function PatientList({
               onDelete={handleDelete}
             />
             {hasMore && nextCursor && (
-              <div style={{ display: 'flex', justifyContent: 'center', marginTop: 20 }}>
+              <div className="plist-pagination">
                 <button
                   type="button"
                   className="btn-ghost-outline"

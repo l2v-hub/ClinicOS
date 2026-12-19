@@ -241,3 +241,18 @@ CSS) o una scelta di design piu' ampia:
 - `btn-sm` isolato (24 occorrenze, incluso il bottone "Modifica" di Profilo) — ognuna richiede una
   scelta editoriale (quale ruolo/colore assegnare), non un fix meccanico.
 - CSS morto residuo trovato nel Ciclo 18 ma fuori ambito: `.cr-tab-bar`, `.section-sub-menu`.
+
+## Pilota clinico
+
+Il colore primario si cambia in `--ds-brand` in `App.css`. Le tinte di selezione, i pulsanti
+canonici e la navigazione derivano da quel valore. Le variabili di avviso, errore e successo
+esprimono uno stato clinico e hanno nomi propri. Il petrolio attenuato del pilota ha un rapporto
+di contrasto di 6,31:1 con il bianco. La scelta privilegia leggibilità e gerarchia visiva.
+
+`--ds-page-gutter` allinea la pagina e le sue intestazioni su viewport diverse. Usare
+`--ds-space-1` fino a `--ds-space-6` per le distanze interne. Titolo, testo operativo e metadati
+seguono la gerarchia del design system. Su tablet i controlli mantengono il riferimento di 44 px.
+
+Per confrontare il pilota, provare gli stessi compiti su desktop e tablet. Riprendere un ingresso
+sospeso, raggiungere la prima verifica richiesta, ritrovare allergia e terapia nella cartella.
+Annotare tempo, passaggi, riaperture della fonte ed errori. La preview usa un caso sintetico.
