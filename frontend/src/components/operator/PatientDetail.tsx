@@ -2371,55 +2371,6 @@ export function PatientDetail({
         <h1 className="page-header__title">
           {`${paziente.lastName}, ${paziente.firstName}`.trim().replace(/^,\s*/, '')}
         </h1>
-        {/* Banda allergie/rischi — sempre visibile sotto l'header, su tutti i tab */}
-        {((cartella.allergie?.length ?? 0) > 0 || rischioAlto.length > 0) && (
-          <div className="cr-alert-band">
-            {(cartella.allergie?.length ?? 0) > 0 && (
-              <button
-                className={`cr-alert-strip cr-alert-strip--allergie${hasAllergie ? ' cr-alert-strip--severe' : ''}`}
-                type="button"
-                onClick={() => setCardModal('allergie')}
-              >
-                <span className="cr-alert-strip__ico">
-                  <IcoWarning />
-                </span>
-                <span>
-                  <strong>Allergie{hasAllergie ? ' gravi' : ''}:</strong>{' '}
-                  {(cartella.allergie ?? [])
-                    .map(
-                      (a) =>
-                        `${a.allergene}${hasAllergie && a.gravita !== 'grave' ? ` (${a.gravita})` : ''}`,
-                    )
-                    .join(', ')}
-                </span>
-                <span className="cr-alert-strip__link">Gestisci →</span>
-              </button>
-            )}
-            {rischioAlto.length > 0 && (
-              // Direct access: la striscia apre la scala che misura il primo rischio (Braden,
-              // Tinetti, MNA, PAINAD) o il catalogo dei moduli se il rischio non ha una scala.
-              <button
-                type="button"
-                className="cr-alert-strip cr-alert-strip--rischi"
-                data-risk-strip
-                onClick={() =>
-                  switchTab(
-                    rischioAlto.map((r) => RISK_SCALE_TAB[r.tipo]).find(Boolean) ?? 'moduli',
-                  )
-                }
-              >
-                <span className="cr-alert-strip__ico">
-                  <IcoWarning />
-                </span>
-                <span>
-                  <strong>Rischi attivi:</strong>{' '}
-                  {rischioAlto.map((r) => `${r.tipo.replace('_', ' ')} (${r.livello})`).join(' · ')}
-                </span>
-                <span className="cr-alert-strip__link">Apri la scala →</span>
-              </button>
-            )}
-          </div>
-        )}{' '}
       </div>
       <div className="patient-topbar-context">
         <span
@@ -2937,6 +2888,53 @@ export function PatientDetail({
   return (
     <div className="patient-record-view">
       {topbarSlot ? createPortal(patientTitle, topbarSlot) : patientTitle}
+
+      {((cartella.allergie?.length ?? 0) > 0 || rischioAlto.length > 0) && (
+        <div className="cr-alert-band" role="group" aria-label="Allerte cliniche">
+          {(cartella.allergie?.length ?? 0) > 0 && (
+            <button
+              className={`cr-alert-strip cr-alert-strip--allergie${hasAllergie ? ' cr-alert-strip--severe' : ''}`}
+              type="button"
+              onClick={() => setCardModal('allergie')}
+            >
+              <span className="cr-alert-strip__ico" aria-hidden="true">
+                <IcoWarning />
+              </span>
+              <span className="cr-alert-strip__text">
+                <strong>Allergie{hasAllergie ? ' gravi' : ''}:</strong>{' '}
+                {(cartella.allergie ?? [])
+                  .map(
+                    (a) =>
+                      `${a.allergene}${hasAllergie && a.gravita !== 'grave' ? ` (${a.gravita})` : ''}`,
+                  )
+                  .join(', ')}
+              </span>
+              <span className="cr-alert-strip__link">Apri allergie</span>
+            </button>
+          )}
+          {rischioAlto.length > 0 && (
+            // Direct access: la striscia apre la scala che misura il primo rischio (Braden,
+            // Tinetti, MNA, PAINAD) o il catalogo dei moduli se il rischio non ha una scala.
+            <button
+              type="button"
+              className="cr-alert-strip cr-alert-strip--rischi"
+              data-risk-strip
+              onClick={() =>
+                switchTab(rischioAlto.map((r) => RISK_SCALE_TAB[r.tipo]).find(Boolean) ?? 'moduli')
+              }
+            >
+              <span className="cr-alert-strip__ico" aria-hidden="true">
+                <IcoWarning />
+              </span>
+              <span className="cr-alert-strip__text">
+                <strong>Rischi attivi:</strong>{' '}
+                {rischioAlto.map((r) => `${r.tipo.replace('_', ' ')} (${r.livello})`).join(' · ')}
+              </span>
+              <span className="cr-alert-strip__link">Apri scala</span>
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="chart-sections no-print">
         <TopNav

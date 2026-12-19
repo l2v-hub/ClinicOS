@@ -14,8 +14,8 @@
   /* Sottotitolo di sezione: base comune per ogni h3 che la pagina non stilizza da sé (specificità
      minima: qualunque regola di componente continua a prevalere). Mai lo stile del browser. */
   :where(.app-shell) h3 {
-    margin: 16px 0 8px;
-    font: 600 16px/22px var(--ds-font);
+    margin: var(--ds-space-4) 0 var(--ds-space-2);
+    font: 600 var(--ds-section-font)/22px var(--ds-font);
     color: var(--ds-text);
   }
   :where(.app-shell) h3:where(:first-child) {
@@ -25,7 +25,7 @@
     gap: 12px;
   }
   .compact-topbar:not(#ds) {
-    padding-inline: var(--ds-card-padding);
+    padding-inline: var(--ds-page-gutter);
   }
   .topbar-title .page-header__title:not(#ds) {
     font-size: var(--ds-title-font);

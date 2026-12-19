@@ -65,6 +65,18 @@ test('extra-muted text meets WCAG AA contrast on the canonical surface', () => {
   assert.ok(contrast(foreground, background) >= 4.5);
 });
 
+test('primary action and operational metadata meet AA contrast', () => {
+  const root = topLevelRootBlocks(css)[0];
+  const hex = (name: string) => {
+    const value = root.match(new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`, 'i'))?.[1];
+    assert.ok(value, name);
+    return value;
+  };
+  assert.ok(contrast(hex('surface'), hex('ds-brand')) >= 4.5);
+  assert.ok(contrast(hex('ds-text-muted'), hex('ds-canvas')) >= 4.5);
+  assert.match(root, /--blue:\s*var\(--ds-brand\)/);
+});
+
 test('intentional responsive sidebar overrides remain media-scoped', () => {
   assert.match(css, /@media \(max-width: 640px\)[\s\S]*?:root\s*{\s*--sidebar-w:\s*220px/);
   // HMI 1: niente banda stretta a 88 px fra 1024 e 1180: la barra resta 96 px come il prototipo.

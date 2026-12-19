@@ -7,20 +7,28 @@
 }
 
 .patient-roster-status {
-  margin-bottom: 10px;
-  padding: 9px 12px;
+  padding: var(--ds-space-2, 8px) var(--ds-space-3, 12px);
   color: var(--ds-blue-active);
-  font-size: 12px;
-  font-weight: 650;
-  background: var(--indigo-bg);
-  border: 1px solid color-mix(in srgb, var(--blue) 22%, var(--border));
-  border-radius: 10px;
+  font-size: var(--ds-body-font);
+  background: var(--ds-blue-tint);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius);
 }
 
 .patient-roster-status--warning {
   color: var(--amber-dark, #8a5700);
   background: var(--amber-bg);
   border-color: color-mix(in srgb, var(--amber) 35%, var(--border));
+}
+
+.patient-roster-status--error {
+  color: var(--field-error);
+  background: var(--red-bg);
+  border-color: var(--red-border);
+}
+
+.patient-roster-status > .link-btn {
+  margin-inline-start: var(--ds-space-2, 8px);
 }
 
 .patient-roster {
@@ -388,36 +396,85 @@ td.patient-roster__actions > button + button {
   border: 1px solid var(--border);
   min-width: 0;
 }
-/* Ingressi in bozza: una voce per paziente (più recente), le precedenti in un riquadro richiudibile. */
-.plist-drafts > h2 {
-  margin: 0 0 12px;
+/* Keep intake drafts compact so the patient roster remains easy to reach. */
+.plist-drafts__summary {
+  display: flex;
+  min-height: var(--ds-control-h);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3, 12px);
+  cursor: pointer;
+  list-style: none;
+}
+.plist-drafts__summary::-webkit-details-marker {
+  display: none;
+}
+.plist-drafts__summary h2 {
+  margin: 0;
+  color: var(--ds-text);
+  font: 600 var(--ds-title-font)/1.35 var(--ds-font);
+}
+.plist-drafts__summary::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  margin-inline: var(--ds-space-2, 8px);
+  border: solid var(--ds-text-muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.plist-drafts[open] > .plist-drafts__summary::after {
+  transform: rotate(225deg);
+}
+.plist-drafts__summary:focus-visible {
+  outline: var(--ds-focus);
+  outline-offset: 2px;
 }
 .plist-drafts__list {
   list-style: none;
-  margin: 0;
+  margin: var(--ds-space-2, 8px) 0 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+}
+.plist-draft + .plist-draft {
+  border-top: 1px solid var(--ds-border);
 }
 .plist-draft__row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(11rem, 0.6fr) auto;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 12px;
+  gap: var(--ds-space-3, 12px);
+  padding-block: var(--ds-space-2, 8px);
 }
-/* Nomi lunghi: il pulsante va a capo dentro la card, mai fuori dallo schermo. */
+/* Let long translated labels and filenames wrap without crowding the delete control. */
 .plist-draft__resume {
+  justify-self: start;
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
   text-align: left;
 }
 .plist-draft__meta {
-  flex: 1;
-  min-width: 160px;
-  color: var(--text-muted);
-  font-size: 14px;
+  min-width: 0;
+  color: var(--ds-text-muted);
+  font-size: var(--ds-body-font);
+}
+.plist-draft__meta time {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 760px) {
+  .plist-draft__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--ds-space-1, 4px) var(--ds-space-3, 12px);
+  }
+  .plist-draft__meta {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .plist-draft__delete {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
 }
 .plist-draft__older {
   margin: 8px 0 4px;
@@ -450,16 +507,16 @@ td.patient-roster__actions > button + button {
 .plist-new {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--ds-space-4, 16px);
   flex-wrap: wrap;
 }
 .plist-new__ico {
-  width: 48px;
-  height: 48px;
+  width: var(--ds-control-h);
+  height: var(--ds-control-h);
   flex: none;
-  border-radius: 12px;
-  background: var(--blue);
-  color: #fff;
+  border-radius: var(--ds-radius);
+  background: var(--ds-blue-tint);
+  color: var(--ds-blue-active);
   display: grid;
   place-items: center;
 }
@@ -478,68 +535,70 @@ td.patient-roster__actions > button + button {
 }
 .plist-new__text h2 {
   margin: 0;
-  font: 600 20px/28px var(--font-ui);
-  color: var(--text);
+  font: 600 var(--ds-title-font)/1.35 var(--ds-font);
+  color: var(--ds-text);
 }
 .plist-new__text p {
   margin: 0;
-  font: 500 14px/20px var(--font-ui);
-  color: var(--text-muted);
+  font: 400 var(--ds-body-font)/1.5 var(--ds-font);
+  color: var(--ds-text-muted);
 }
 .plist-new__actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--ds-space-2, 8px);
   flex-wrap: wrap;
 }
-
-.plist-new .ai-import-btn {
-  height: 48px;
-  border-radius: 12px;
-  font: 600 16px/24px var(--font-ui);
+@media (max-width: 760px) {
+  .plist-new__text {
+    flex-basis: calc(100% - var(--ds-control-h) - var(--ds-space-4, 16px));
+  }
+  .plist-new__actions {
+    flex: 1 1 100%;
+  }
+}
+.plist-empty {
+  text-align: center;
+}
+.plist-empty > p {
+  max-width: 36ch;
+  margin: 0 auto var(--ds-space-4, 16px);
+  color: var(--ds-text-muted);
+}
+.plist-pagination {
+  display: flex;
+  justify-content: center;
 }
 
 .plist-list {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--ds-layout-gap);
 }
 .plist-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: var(--ds-layout-gap);
 }
 .plist-search {
   flex: 1 1 280px;
   min-width: 0;
   max-width: none;
 }
-.plist-search .search-input {
-  height: 48px;
-  border-radius: 12px;
-  border: 2px solid #b9c4d4;
-  background: #f5f7fb;
-  font: 400 16px/24px var(--font-ui);
-}
-.plist-search .search-input:focus {
-  border-color: var(--blue);
-  box-shadow: 0 0 0 3px #eaf1fe;
-  outline: none;
-}
 .plist-views {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--ds-space-2, 8px);
 }
 
 .plist-filters {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 16px;
-  border-radius: 12px;
-  background: #f5f7fb;
+  gap: var(--ds-layout-gap);
+  padding: var(--ds-card-padding);
+  border-radius: var(--ds-radius);
+  background: var(--ds-surface-2);
 }
 
 /* tabella senza cornice propria: vive dentro la card */
@@ -577,8 +636,8 @@ td.patient-roster__actions > button + button {
   height: 48px;
   flex: none;
   border-radius: 12px;
-  background: #f5f7fb;
-  border: 1px solid var(--border);
+  background: var(--ds-surface-2);
+  border: 1px solid var(--ds-border);
   display: grid;
   place-items: center;
   font: 600 18px/24px var(--font-ui);

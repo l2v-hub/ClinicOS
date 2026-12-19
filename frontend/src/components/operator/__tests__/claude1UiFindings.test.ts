@@ -66,7 +66,9 @@ test('giro medication heads visibly distinguish same-name patients without CF or
       filtro: 'tutte',
     }),
   );
-  const visibleCaps = [...html.matchAll(/<span class="giro-row__cap">([^<]*(?:<[^>]+>[^<]*)*)<\/span>/g)]
+  const visibleCaps = [
+    ...html.matchAll(/<span class="giro-row__cap">([^<]*(?:<[^>]+>[^<]*)*)<\/span>/g),
+  ]
     .map((match) => match[1].replace(/<[^>]*>/g, ''))
     .filter((value) => value.includes('Nato/a il'));
   assert.ok(visibleCaps.some((value) => value.includes('Nato/a il 04/03/1970')));
@@ -106,7 +108,10 @@ test('paused administration action has an accessible pause label matching visibl
       filtro: 'tutte',
     }),
   );
-  assert.match(html, /<button[^>]*disabled=""[^>]*aria-label="Somministrazione in pausa per uscita PS:/);
+  assert.match(
+    html,
+    /<button[^>]*disabled=""[^>]*aria-label="Somministrazione in pausa per uscita PS:/,
+  );
   assert.match(html, /In pausa per uscita PS/);
   assert.doesNotMatch(html, /<button[^>]*disabled=""[^>]*aria-label="Erogata:/);
 });
@@ -164,7 +169,10 @@ test('malformed PS-exit metadata is isolated to its patient and never enables th
   );
   assert.match(html, /Stato uscita PS da verificare/);
   assert.match(html, /aria-label="Stato uscita PS da verificare: NonVerificata, Ada/);
-  assert.match(html, /aria-label="Stato uscita PS da verificare\. Non erogata: NonVerificata, Ada[^\"]*"[^>]*disabled/);
+  assert.match(
+    html,
+    /aria-label="Stato uscita PS da verificare\. Non erogata: NonVerificata, Ada[^\"]*"[^>]*disabled/,
+  );
   assert.match(html, /aria-label="Non erogata: Verificata, Ada[^\"]*" aria-expanded/);
   assert.match(html, /aria-label="Erogata: Verificata, Ada[^\"]*"/);
   assert.doesNotMatch(html, /aria-label="Erogata: NonVerificata, Ada/);
@@ -178,19 +186,30 @@ test('PS-exit verification marker must be boolean and cannot carry an asserted e
     administrations: [],
   };
   const rawSlot = (patient: object) => ({
-    id: 'strict-slot', fascia: 'mattina', label: 'Mattina', ora: '08:00',
-    summary: { total: 0, administered: 0, notAdministered: 0, pending: 0 }, patients: [patient],
+    id: 'strict-slot',
+    fascia: 'mattina',
+    label: 'Mattina',
+    ora: '08:00',
+    summary: { total: 0, administered: 0, notAdministered: 0, pending: 0 },
+    patients: [patient],
   });
   assert.throws(
     () => parseTherapySlots([rawSlot({ ...base, temporaryPsExitUnverified: 'true' })]),
     /verification state/,
   );
   assert.throws(
-    () => parseTherapySlots([rawSlot({
-      ...base,
-      temporaryPsExitUnverified: true,
-      temporaryPsExit: { exitId: 'not-asserted', decision: 'pause', departedAt: '2026-10-21T08:00:00Z' },
-    })]),
+    () =>
+      parseTherapySlots([
+        rawSlot({
+          ...base,
+          temporaryPsExitUnverified: true,
+          temporaryPsExit: {
+            exitId: 'not-asserted',
+            decision: 'pause',
+            departedAt: '2026-10-21T08:00:00Z',
+          },
+        }),
+      ]),
     /must not carry a decision/,
   );
 });
@@ -199,8 +218,20 @@ test('allergy documentation rows name each allergen once', () => {
   const html = renderToStaticMarkup(
     React.createElement(TherapyAllergyDocumentation, {
       items: [
-        { allergene: 'Penicillina', documentato: '2026-10-01', documentatoDa: 'Medico A', note: 'Rash', reazione: 'Rash' },
-        { allergene: 'Lattice', documentato: '2026-10-02', documentatoDa: 'Medico B', note: 'Edema', reazione: 'Edema' },
+        {
+          allergene: 'Penicillina',
+          documentato: '2026-10-01',
+          documentatoDa: 'Medico A',
+          note: 'Rash',
+          reazione: 'Rash',
+        },
+        {
+          allergene: 'Lattice',
+          documentato: '2026-10-02',
+          documentatoDa: 'Medico B',
+          note: 'Edema',
+          reazione: 'Edema',
+        },
       ],
     }),
   );
@@ -214,12 +245,18 @@ test('allergy refresh during pre-save read returns a visible supersession messag
   let message = '';
   let posts = 0;
   let resolveRead!: () => void;
-  const pendingRead = new Promise<void>((resolve) => { resolveRead = resolve; });
+  const pendingRead = new Promise<void>((resolve) => {
+    resolveRead = resolve;
+  });
   const save = completeAllergyReadForSave(
     pendingRead,
     () => sequence === 7,
-    (error) => { message = error; },
-    () => { posts++; },
+    (error) => {
+      message = error;
+    },
+    () => {
+      posts++;
+    },
   );
   sequence++; // focus refresh supersedes the in-flight allergy read
   resolveRead();
@@ -230,25 +267,53 @@ test('allergy refresh during pre-save read returns a visible supersession messag
 });
 
 test('all changed design rules use existing tokens instead of invalid vars or new hex colors', () => {
-  const admin = readFileSync(new URL('../../admin/AdminAttentionList.css', import.meta.url), 'utf8');
+  const admin = readFileSync(
+    new URL('../../admin/AdminAttentionList.css', import.meta.url),
+    'utf8',
+  );
   const record = readFileSync(new URL('../PatientRecordData.css', import.meta.url), 'utf8');
   const parameter = readFileSync(new URL('../ParameterReadingForm.css', import.meta.url), 'utf8');
-  const tab = readFileSync(new URL('../cartella/TerapiaFarmacologicaTab.tsx', import.meta.url), 'utf8');
+  const tab = readFileSync(
+    new URL('../cartella/TerapiaFarmacologicaTab.tsx', import.meta.url),
+    'utf8',
+  );
   assert.doesNotMatch(admin, /var\(--medical-blue|var\(--bg-subtle|var\(--blue-bg/);
   assert.match(admin, /border-left-color: var\(--blue\)/);
-  assert.match(record, /\.patient-topbar-title \.cr-alert-strip \{[^}]*background: var\(--amber-bg\);[^}]*color: var\(--text\);/s);
-  assert.match(record, /\.patient-topbar-title \.cr-alert-strip--severe \{[^}]*background: var\(--red-bg\);[^}]*color: var\(--text\);/s);
-  assert.match(parameter, /\.parameter-reading-form__input--attention \{[^}]*border-color: var\(--amber\);[^}]*box-shadow: 0 0 0 1px var\(--amber\);/s);
-  assert.match(parameter, /\.parameter-oxygen-choices button\[aria-pressed='true'\] \{[^}]*background: var\(--blue-dim\);[^}]*border-color: var\(--blue\);/s);
+  assert.match(
+    parameter,
+    /\.parameter-reading-form__input--attention \{[^}]*border-color: var\(--amber\);[^}]*box-shadow: 0 0 0 1px var\(--amber\);/s,
+  );
+  assert.match(
+    parameter,
+    /\.parameter-oxygen-choices button\[aria-pressed='true'\] \{[^}]*background: var\(--blue-dim\);[^}]*border-color: var\(--blue\);/s,
+  );
   assert.match(tab, /borderLeft: '3px solid var\(--amber\)'/);
   assert.doesNotMatch(tab, /borderLeft: '3px solid var\(--amber, #/);
-  assert.match(record, /\.patient-record-view \.diario-card\.diario-card--urgent \{[^}]*border-left: 4px solid var\(--red\);[^}]*background: var\(--red-bg\);/s);
-  assert.match(record, /\.patient-record-view \.diario-card\.diario-card--taken \{[^}]*border-left: 4px solid var\(--text-muted\);/s);
-  assert.match(record, /\.patient-record-view \.cr-alert-strip--allergie \{[^}]*color: var\(--text\);[^}]*background: var\(--amber-bg\);[^}]*border: 1px solid var\(--border\);/s);
-  assert.match(record, /\.patient-record-view \.cr-alert-strip--allergie\.cr-alert-strip--severe \{[^}]*color: var\(--text\);[^}]*background: var\(--red-bg\);/s);
-  assert.match(record, /\.patient-record-view \.patient-allergy-strip \{[^}]*background: var\(--amber-bg\);[^}]*border-color: var\(--border\);[^}]*color: var\(--text\);/s);
+  assert.match(
+    record,
+    /\.patient-record-view \.diario-card\.diario-card--urgent \{[^}]*border-left: 4px solid var\(--red\);[^}]*background: var\(--red-bg\);/s,
+  );
+  assert.match(
+    record,
+    /\.patient-record-view \.diario-card\.diario-card--taken \{[^}]*border-left: 4px solid var\(--text-muted\);/s,
+  );
+  assert.match(
+    record,
+    /\.patient-record-view \.cr-alert-strip--allergie \{[^}]*color: var\(--text\);[^}]*background: var\(--amber-bg\);[^}]*border: 1px solid var\(--border\);/s,
+  );
+  assert.match(
+    record,
+    /\.patient-record-view \.cr-alert-strip--allergie\.cr-alert-strip--severe \{[^}]*color: var\(--text\);[^}]*background: var\(--red-bg\);/s,
+  );
+  assert.match(
+    record,
+    /\.patient-record-view \.patient-allergy-strip \{[^}]*background: var\(--amber-bg\);[^}]*border-color: var\(--border\);[^}]*color: var\(--text\);/s,
+  );
   assert.match(record, /\.patient-today__vitals \{[^}]*background: var\(--bg\);/s);
-  assert.doesNotMatch(record, /#(?:b42335|fffafb|8291a6|8f5500|fdf3e2|ead0a7|fae9cc|fdecee|efc3cb|fbe0e5)|var\(--bg-subtle/);
+  assert.doesNotMatch(
+    record,
+    /#(?:b42335|fffafb|8291a6|8f5500|fdf3e2|ead0a7|fae9cc|fdecee|efc3cb|fbe0e5)|var\(--bg-subtle/,
+  );
 
   const app = readFileSync(new URL('../../../App.css', import.meta.url), 'utf8');
   const token = (name: string) => {
@@ -263,8 +328,13 @@ test('all changed design rules use existing tokens instead of invalid vars or ne
     return css;
   };
   const luminance = (hex: string) => {
-    const channels = hex.slice(1).match(/../g)!.map((part) => parseInt(part, 16) / 255)
-      .map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+    const channels = hex
+      .slice(1)
+      .match(/../g)!
+      .map((part) => parseInt(part, 16) / 255)
+      .map((channel) =>
+        channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4,
+      );
     return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
   };
   const contrast = (foreground: string, background: string) => {
@@ -276,15 +346,22 @@ test('all changed design rules use existing tokens instead of invalid vars or ne
     ['.patient-record-view .cr-alert-strip--allergie', 'amber-bg'],
     ['.patient-record-view .cr-alert-strip--allergie.cr-alert-strip--severe', 'red-bg'],
     ['.patient-record-view .patient-allergy-strip', 'amber-bg'],
-    ['.patient-topbar-title .cr-alert-strip', 'amber-bg'],
-    ['.patient-topbar-title .cr-alert-strip--severe', 'red-bg'],
   ] as const) {
     const css = block(selector);
     assert.match(css, /(?:^|;)\s*color:\s*var\(--text\)\s*;/);
     const bg = css.match(/(?:^|;)\s*background:\s*var\(--([\w-]+)\)\s*;/)?.[1];
     assert.equal(bg, backgroundToken, `${selector} keeps its intended background`);
-    assert.ok(contrast(readableText, token(backgroundToken)) >= 4.5, `${selector} small text meets WCAG AA`);
+    assert.ok(
+      contrast(readableText, token(backgroundToken)) >= 4.5,
+      `${selector} small text meets WCAG AA`,
+    );
   }
-  assert.ok(contrast(token('red'), token('red-bg')) < 4.5, 'the former severe-alert pairing fails small-text WCAG AA');
-  assert.ok(contrast(token('amber'), token('amber-bg')) < 4.5, 'the former regular-alert pairing fails small-text WCAG AA');
+  assert.ok(
+    contrast(token('red'), token('red-bg')) < 4.5,
+    'the former severe-alert pairing fails small-text WCAG AA',
+  );
+  assert.ok(
+    contrast(token('amber'), token('amber-bg')) < 4.5,
+    'the former regular-alert pairing fails small-text WCAG AA',
+  );
 });

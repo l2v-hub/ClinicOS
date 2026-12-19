@@ -1,5 +1,6 @@
 // Indice della scheda d'ingresso (pagina unica, HMI 1): sezioni con stato, passaggi obbligatori
 // mancanti (ciascuno porta alla sua sezione) e azioni finali.
+import { useId } from 'react';
 import { IcoCheck } from '../../../icons';
 import {
   INTAKE_SECTIONS,
@@ -25,7 +26,6 @@ interface Props {
   saveLabel: string;
   onSave: () => void;
   error: string | null;
-  importMode?: boolean;
   compactReview?: boolean;
 }
 
@@ -68,10 +68,11 @@ export function IntakeIndex({
   saveLabel,
   onSave,
   error,
-  importMode = false,
   compactReview = false,
 }: Props) {
   const n = missing.length;
+  const next = ready ? missing[0] : undefined;
+  const progressId = useId();
   return (
     <aside className="intake-index" aria-label="Sezioni della scheda d'ingresso">
       <nav className="intake-index__nav" aria-label="Sezioni">
@@ -94,12 +95,8 @@ export function IntakeIndex({
       </nav>
       <div className="intake-index__actions" data-testid="patient-intake-footer">
         {!ready ? null : n > 0 ? (
-          <details
-            className="intake-index__missing"
-            data-testid="intake-missing"
-            open={importMode && !compactReview}
-          >
-            <summary>
+          <details className="intake-index__missing" data-testid="intake-missing">
+            <summary id={progressId}>
               Mancano {n} {n === 1 ? 'passaggio obbligatorio' : 'passaggi obbligatori'}
             </summary>
             <ul>
@@ -118,30 +115,32 @@ export function IntakeIndex({
             </ul>
           </details>
         ) : (
-          <p className="intake-index__ready" data-testid="intake-missing">
+          <p className="intake-index__ready" data-testid="intake-missing" id={progressId}>
             Pronto per la creazione
           </p>
         )}
-        {compactReview && ready && (
-          <div className="intake-compact__review-actions">
-            {missing[0] && (
+        {(next || (compactReview && ready)) && (
+          <div className="intake-index__review-actions">
+            {next && (
               <button
                 type="button"
-                className="ds-btn ds-btn--secondary"
+                className="ds-btn ds-btn--primary"
                 disabled={busy}
-                onClick={() => onMissing(missing[0])}
+                onClick={() => onMissing(next)}
               >
                 Prossima verifica
               </button>
             )}
-            <button
-              type="button"
-              className="ds-btn ds-btn--secondary"
-              disabled={busy}
-              onClick={() => onJump('riepilogo')}
-            >
-              Riepilogo
-            </button>
+            {compactReview && (
+              <button
+                type="button"
+                className="ds-btn ds-btn--secondary"
+                disabled={busy}
+                onClick={() => onJump('riepilogo')}
+              >
+                Riepilogo
+              </button>
+            )}
           </div>
         )}
         {error && (
@@ -151,15 +150,16 @@ export function IntakeIndex({
         )}
         <button
           type="button"
-          className="ds-btn ds-btn--primary"
+          className={`ds-btn ds-btn--${next ? 'secondary' : 'primary'}`}
           onClick={onCreate}
           disabled={busy || !ready || n > 0}
+          aria-describedby={ready ? progressId : undefined}
         >
           <IcoCheck /> {creating ? 'Creazione…' : 'Crea paziente'}
         </button>
         <button
           type="button"
-          className="ds-btn ds-btn--secondary"
+          className="ds-btn ds-btn--secondary ds-btn--wrap"
           onClick={onSave}
           disabled={saveDisabled}
         >
