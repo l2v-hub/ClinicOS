@@ -1,6 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { prisma } from '../../lib/prisma.js';
+import { assistantQuery } from '../assistant/service.js';
 import {
   correlate,
   getCrossPatientVitalSigns,
@@ -197,4 +198,31 @@ test('cross-vitals applies the patient ACL in SQL before the cap', async () => {
     'rilevato',
     'valore',
   ]);
+});
+
+test('Milo lists the authorized directory without selecting the patient open on screen', async () => {
+  const scoped: UserContext = {
+    ...globalContext,
+    roles: ['operator'],
+    permittedPatientIds: [legacyId],
+    readToolAllowed: (tool) => tool === 'search_patients',
+  };
+  const question = 'Dammi una lista di tutti i pazienti';
+  const env = { ...process.env, AI_CROSS_PATIENT_SEARCH_ENABLED: 'false' };
+  const answer = await assistantQuery(question, scoped, { currentPatientId: otherId }, env);
+  assert.equal(answer.mode, 'deterministic');
+  assert.equal(answer.scope, 'cross_patient');
+  assert.deepEqual(
+    answer.results.map((row) => (row as { patientId: string }).patientId),
+    [legacyId],
+  );
+  assert.match(answer.answerText ?? '', /Giàcomo/);
+  const denied = await assistantQuery(
+    question,
+    { ...scoped, readToolAllowed: () => false },
+    {},
+    env,
+  );
+  assert.equal(denied.results.length, 0);
+  assert.ok(denied.refusal);
 });

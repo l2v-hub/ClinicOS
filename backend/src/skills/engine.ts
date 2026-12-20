@@ -16,6 +16,7 @@
 //   - a write is attempted at most once per workflow (EXECUTING/COMPLETED block replays) and
 //     idempotent tools reuse the same requestId on an explicit retry.
 
+import { isPatientDirectoryRequest } from '../ai/assistant/plan.js';
 import { randomUUID } from 'node:crypto';
 import {
   canAccessResident,
@@ -1150,15 +1151,19 @@ async function converseTurn(
       suggestions: suggestions(turn),
     };
   }
-  const interpretation = await deps.interpreter({
-    message,
-    available,
-    unavailable: SKILL_CATALOG.filter((skill) => !available.includes(skill)),
-    pending: null,
-    today: turn.today,
-    // Phase 8: role profile wording only; the skill list above is already the authorized subset.
-    roleHint: profileFor(turn.roleId).assistantHint,
-  });
+  const interpretation: Interpretation =
+    isPatientDirectoryRequest(message) &&
+    available.some((skill) => skill.id === 'clinical.question')
+      ? { source: 'deterministic', skillId: 'clinical.question', query: message }
+      : await deps.interpreter({
+          message,
+          available,
+          unavailable: SKILL_CATALOG.filter((skill) => !available.includes(skill)),
+          pending: null,
+          today: turn.today,
+          // Phase 8: role profile wording only; the skill list above is already the authorized subset.
+          roleHint: profileFor(turn.roleId).assistantHint,
+        });
   const skill = interpretation.skillId ? skillById(interpretation.skillId) : undefined;
   if (!skill) {
     audit(turn, null, 'unknown', 'request', 'empty', [`interpreter:${interpretation.source}`]);
