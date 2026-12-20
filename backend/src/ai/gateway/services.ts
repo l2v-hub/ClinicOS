@@ -385,6 +385,33 @@ async function searchCorrelatedPatientRows(
 }
 
 // ── Patient search ───────────────────────────────────────────────────────────
+export async function listPatientDirectory(ctx: UserContext, limit: number) {
+  assertTenant(ctx);
+  const rows = await prisma.patient.findMany({
+    where: ctx.permittedPatientIds === null ? {} : { id: { in: ctx.permittedPatientIds } },
+    orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
+    take: limit + 1,
+    select: { id: true, firstName: true, lastName: true },
+  });
+  const data = rows.slice(0, limit).map((patient) => ({
+    patientId: patient.id,
+    displayName: displayName(patient),
+  }));
+  gatewayAudit(
+    ctx,
+    'search_patients',
+    data.map((item) => item.patientId),
+    data.length,
+    data.length ? 'ok' : 'empty',
+    nowIso(),
+  );
+  return {
+    data,
+    sourceRefs: data.map((item) => patientFieldSource(item.patientId, 'name', item.displayName)),
+    truncated: rows.length > limit,
+  };
+}
+
 export async function searchPatients(
   input: PatientSearchInput,
   ctx: UserContext,

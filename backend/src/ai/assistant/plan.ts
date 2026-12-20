@@ -209,7 +209,18 @@ function periodDays(q: string): number {
   return 7;
 }
 
-/** Produce a typed, validated plan for a question. Never executes anything. */
+/** Explicit roster requests must not resolve a single patient or call a model. */
+export function isPatientDirectoryRequest(question: string): boolean {
+  const q = norm(question)
+    .trim()
+    .replace(/[.!?]+$/, '')
+    .trim();
+  return /^(?:(?:per favore[ ,]+)?(?:dammi|mostrami|elenca|visualizza|voglio vedere)[ ,]+)?(?:(?:tutta la |tutto l['’]|l['’]|la |una )?(?:lista|elenco)(?: di| dei| degli)? )?(?:tutti (?:i |gli ))?(?:pazienti|ospiti)(?: della struttura)?$/.test(
+    q,
+  );
+}
+
+/** Produce a typed plan for a question. Never executes anything. */
 export function planQuery(question: string, ctx: PlanContext = {}): QueryPlan {
   const original = question || '';
   const q = norm(original);
@@ -233,6 +244,13 @@ export function planQuery(question: string, ctx: PlanContext = {}): QueryPlan {
 
   if (CLINICAL_REFUSAL.some((re) => re.test(q))) {
     return base('refuse_clinical', [], false, 'clinical_advice_not_allowed');
+  }
+
+  if (isPatientDirectoryRequest(original)) {
+    return {
+      ...base('patient_search', [{ tool: 'search_patients', args: {} }], true),
+      scope: 'cross_patient',
+    };
   }
 
   // ── facility-level "istantanea" e coda operatore ──
