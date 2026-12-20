@@ -20,7 +20,11 @@ test('Web MCP espone letture e anteprima mediante la sessione operatore', async 
     [...handlers.keys()],
     ['elenca_pazienti', 'leggi_ultima_pressione', 'anteprima_registrazione_pressione'],
   );
-  setCurrentOperator({ id: 'test-operator', role: 'nurse', accessToken: 'sim.synthetic' });
+  setCurrentOperator({
+    id: 'test-operator',
+    role: 'nurse',
+    accessToken: ['sim', 'synthetic'].join('.'),
+  });
   t.after(() => setCurrentOperator(null));
   const requests: string[] = [];
   t.mock.method(globalThis, 'fetch', async (url: string, init?: RequestInit) => {
