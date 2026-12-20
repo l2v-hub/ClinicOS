@@ -627,7 +627,10 @@ export async function assistantQuery(
     return empty({ refusal: undefined });
   }
   // cross-patient access is role + env gated; a denied request is reported, not executed
-  if (plan.requiresCrossPatientAccess && !canCrossPatientSearch(ctx, env)) {
+  // An explicit directory request follows the existing patient search capability and scope.
+  // Other multi-patient queries still require the cross-patient clinical feature.
+  const allowedDirectory = directory && ctx.readToolAllowed?.('search_patients') === true;
+  if (plan.requiresCrossPatientAccess && !allowedDirectory && !canCrossPatientSearch(ctx, env)) {
     return empty({
       notFound: false,
       refusal: 'Ricerca tra più pazienti non autorizzata per il tuo ruolo.',

@@ -148,7 +148,9 @@ export function enableClinicalWebMcp() {
     ].includes(origin)
   )
     return;
-  const context = (navigator as Navigator & { modelContext?: ModelContext }).modelContext;
+  const context =
+    (document as Document & { modelContext?: ModelContext }).modelContext ??
+    (navigator as Navigator & { modelContext?: ModelContext }).modelContext;
   if (typeof context?.registerTool !== 'function') return;
   registerClinicalTestTools(context, API_URL);
 }
