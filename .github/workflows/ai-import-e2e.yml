@@ -187,13 +187,7 @@ jobs:
           python-version: '3.11'
       - run: npm ci || npm install
       - run: node node_modules/prisma/build/index.js migrate deploy --schema=prisma/schema.prisma
-      - name: Build browser E2E dependencies
-        run: |
-          if [ "$E2E_EXPECT_CLINICAL_WORKSPACE" = true ]; then
-            npm run build:backend
-          else
-            npm run build
-          fi
+      - run: npm run build
       - name: Seed synthetic browser fixtures
         # Prisma's unconfigured db seed exits successfully without creating identities.
         # Run the repository seed after compilation and fail if setup is incomplete.
