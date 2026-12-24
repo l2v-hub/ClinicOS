@@ -25,6 +25,7 @@ import { dayKey, type ConsegnaRow, type TherapyDueItem } from './facility-signal
 import { consegnaUrgencyActiveSql } from '../../lib/urgency.js';
 import {
   planQuery,
+  isPatientDirectoryRequest,
   asksPatientStatus,
   extractPatientName,
   pickResolvedPatient,
@@ -519,7 +520,8 @@ export async function assistantQuery(
   // ambiguo/assente ⇒ nessuna invenzione (si continua e l'intent cadrà su unknown/not-found).
   // Giorno di struttura per «oggi/domani/lunedì» (turni, agenda): il pianificatore resta puro.
   let effectiveCtx: PlanContext = { ...planCtx, today: planCtx.today ?? facilityToday() };
-  if (!planCtx.currentPatientId) {
+  const directory = isPatientDirectoryRequest(question);
+  if (!directory && !planCtx.currentPatientId) {
     const name = extractPatientName(question);
     if (name) {
       const matches = await svc.searchPatients({ query: name } as never, ctx);
@@ -535,7 +537,7 @@ export async function assistantQuery(
   // clinico restano rifiutate PRIMA di qualunque lettura (stesso controllo del pianificatore). Se il
   // team non risponde, risponde male o cita fonti non sue, si prosegue con il percorso classico.
   const guard = planQuery(question, effectiveCtx);
-  if (cfg.teamEnabled && cfg.runtimeUrl && guard.intent !== 'refuse_clinical') {
+  if (!directory && cfg.teamEnabled && cfg.runtimeUrl && guard.intent !== 'refuse_clinical') {
     const label = effectiveCtx.currentPatientId
       ? await patientLabel(effectiveCtx.currentPatientId, ctx)
       : undefined;
@@ -579,7 +581,7 @@ export async function assistantQuery(
   // (validato + fallback deterministico garantito); altrimenti percorso deterministico (default).
   let plan: QueryPlan;
   let mode: 'deterministic' | 'llm';
-  if (cfg.planEnabled && cfg.runtimeUrl) {
+  if (!directory && cfg.planEnabled && cfg.runtimeUrl) {
     const r = await planQueryLLM(question, effectiveCtx, {
       callPlanRuntime: (req) => callPlanRuntime(req, cfg),
       roles: ctx.roles,
@@ -625,7 +627,10 @@ export async function assistantQuery(
     return empty({ refusal: undefined });
   }
   // cross-patient access is role + env gated; a denied request is reported, not executed
-  if (plan.requiresCrossPatientAccess && !canCrossPatientSearch(ctx, env)) {
+  // An explicit directory request follows the existing patient search capability and scope.
+  // Other multi-patient queries still require the cross-patient clinical feature.
+  const allowedDirectory = directory && ctx.readToolAllowed?.('search_patients') === true;
+  if (plan.requiresCrossPatientAccess && !allowedDirectory && !canCrossPatientSearch(ctx, env)) {
     return empty({
       notFound: false,
       refusal: 'Ricerca tra più pazienti non autorizzata per il tuo ruolo.',
@@ -648,14 +653,16 @@ export async function assistantQuery(
       return empty({ notFound: false, refusal: 'Dato non consentito al tuo ruolo.' });
     }
     try {
-      const r = await dispatch(
-        call.tool,
-        call.args,
-        ctx,
-        env,
-        effectiveCtx.operatorName,
-        effectiveCtx.currentPatientId,
-      );
+      const r = directory
+        ? await svc.listPatientDirectory(ctx, lim.maxResults)
+        : await dispatch(
+            call.tool,
+            call.args,
+            ctx,
+            env,
+            effectiveCtx.operatorName,
+            effectiveCtx.currentPatientId,
+          );
       sourceTruncated ||= r.truncated === true;
       const remaining = Math.max(0, lim.maxResults - results.length);
       if (r.data.length > remaining) sourceTruncated = true;
@@ -686,7 +693,17 @@ export async function assistantQuery(
   // anti-invenzione scarta prosa non fondata (→ risposta strutturata). Dati clinici → modello EU.
   let answerText: string | undefined;
   let composed = false;
-  if (cfg.composeEnabled && cfg.runtimeUrl && results.length > 0) {
+  if (directory) {
+    const names = results.map((item) => (item as { displayName: string }).displayName);
+    answerText = names.length
+      ? [
+          sourceTruncated
+            ? 'Prime voci dell’elenco pazienti. Apri Pazienti per l’elenco completo.'
+            : 'Pazienti visibili per il tuo ruolo:',
+          ...names.map((name) => `- ${name}`),
+        ].join('\n')
+      : 'Nessun paziente visibile per il tuo ruolo.';
+  } else if (cfg.composeEnabled && cfg.runtimeUrl && results.length > 0) {
     const c = await composeAnswer(question, localizeInstants(results), cappedSources, {
       callComposeRuntime: (req) => callComposeRuntime(req, cfg),
     });

@@ -645,6 +645,7 @@ export async function executeSkill(
       if (!result.ok) return failure(result, tool, used);
       const data = result.data as {
         answerText?: string;
+        refusal?: string;
         answer?: string;
         text?: string;
         results?: unknown[];
@@ -652,6 +653,7 @@ export async function executeSkill(
       };
       const results = Array.isArray(data.results) ? data.results : [];
       const reply =
+        data.refusal ||
         data.answerText ||
         data.answer ||
         data.text ||

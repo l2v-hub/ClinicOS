@@ -142,3 +142,21 @@ test('016 F0: pickResolvedPatient returns "none" when no match', () => {
 test('016 F0: pickResolvedPatient returns "ambiguous" for multiple matches', () => {
   assert.equal(pickResolvedPatient([{ patientId: 'p1' }, { patientId: 'p2' }]), 'ambiguous');
 });
+
+test('richieste esplicite di elenco mantengono il perimetro collettivo anche dalla cartella', () => {
+  for (const question of [
+    'Dammi una lista di tutti i pazienti',
+    'Mostrami l’elenco dei pazienti della struttura.',
+    'Elenca tutti gli ospiti',
+    'Dammi tutta la lista dei pazienti',
+  ]) {
+    const plan = planQuery(question, { currentPatientId: P });
+    assert.equal(plan.intent, 'patient_search');
+    assert.equal(plan.scope, 'cross_patient');
+    assert.equal(plan.requiresCrossPatientAccess, true);
+    assert.deepEqual(plan.tools, [{ tool: 'search_patients', args: {} }]);
+  }
+  assert.notDeepEqual(planQuery('Mostrami tutti i pazienti con allergie').tools, [
+    { tool: 'search_patients', args: {} },
+  ]);
+});
