@@ -17,6 +17,18 @@ import CodiceFiscale from 'codice-fiscale-js';
 // CI uses the defaults (frontend :5173, backend :3001).
 const FRONTEND = process.env.E2E_FRONTEND_URL ?? 'http://localhost:5173';
 const BACKEND = process.env.E2E_BACKEND_URL ?? 'http://localhost:3001';
+const expectClinicalWorkspace = process.env.E2E_EXPECT_CLINICAL_WORKSPACE === 'true';
+if (expectClinicalWorkspace) {
+  for (const address of [FRONTEND, BACKEND]) {
+    const url = new URL(address);
+    if (url.protocol !== 'http:' || !['localhost', '127.0.0.1'].includes(url.hostname))
+      throw new Error('Il collaudo di ingresso richiede frontend e backend locali.');
+  }
+  const anonymous = await fetch(`${BACKEND}/patients?limit=1`);
+  if (anonymous.status !== 401 && anonymous.status !== 403)
+    throw new Error(`Accesso anonimo ai pazienti: atteso rifiuto, ricevuto ${anonymous.status}.`);
+}
+
 // Clinical routes require an operator identity (requireOperator middleware); this script
 // calls the API directly (outside the SPA, which attaches these itself) for setup/verification.
 const OPERATOR_HEADERS = { 'X-Operator-Id': 'SEED-OP-001', 'X-Operator-Role': 'operatore' };
@@ -78,7 +90,7 @@ async function gotoPatientList(page) {
   await page.goto(FRONTEND, { waitUntil: 'networkidle', timeout: 30000 });
   await page.waitForTimeout(900);
   await page.getByText('Operatore', { exact: true }).click();
-  if (process.env.E2E_EXPECT_CLINICAL_WORKSPACE === 'true') {
+  if (expectClinicalWorkspace) {
     await page.locator('.clinical-workspace').waitFor({ state: 'visible' });
   }
   await page.waitForTimeout(1300);

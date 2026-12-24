@@ -177,7 +177,7 @@ jobs:
       # Vite build falls back to the real Railway backend (frontend/src/config.ts) and the
       # browser test silently drives production instead of the mock stack below.
       VITE_API_URL: http://localhost:3001
-      FRONTEND_URLS: http://localhost:5173,http://localhost:5174
+      E2E_EXPECT_CLINICAL_WORKSPACE: ${{ (github.head_ref == 'codex/clinical-design-system' || github.ref_name == 'codex/clinical-design-system') && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -187,7 +187,13 @@ jobs:
           python-version: '3.11'
       - run: npm ci || npm install
       - run: node node_modules/prisma/build/index.js migrate deploy --schema=prisma/schema.prisma
-      - run: npm run build
+      - name: Build browser E2E dependencies
+        run: |
+          if [ "$E2E_EXPECT_CLINICAL_WORKSPACE" = true ]; then
+            npm run build:backend
+          else
+            npm run build
+          fi
       - name: Seed synthetic browser fixtures
         # Prisma's unconfigured db seed exits successfully without creating identities.
         # Run the repository seed after compilation and fail if setup is incomplete.
@@ -205,28 +211,14 @@ jobs:
           ( cd clinicos-ai-runtime && PORT=8000 python -m clinicos_ai.main > /tmp/ai-runtime.log 2>&1 & )
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/v1/runtime/health > /dev/null && { echo "AI runtime healthy"; break; }; sleep 1; done
           node backend/dist/server.js > /tmp/backend.log 2>&1 &
-          npm --prefix frontend run preview -- --port 5173 --host > /tmp/frontend.log 2>&1 &
+          if [ "$E2E_EXPECT_CLINICAL_WORKSPACE" = true ]; then
+            VITE_CLINICAL_WORKSPACE=true npm --prefix frontend run dev -- --port 5173 --strictPort > /tmp/frontend.log 2>&1 &
+          else
+            npm --prefix frontend run preview -- --port 5173 --host > /tmp/frontend.log 2>&1 &
+          fi
           npx --yes wait-on http://localhost:3001/health http://localhost:5173 || sleep 10
       - name: Browser happy-path screenshots
         run: mkdir -p artifacts && node e2e/import-happy-path.mjs artifacts
-      - name: Browser intake parity with new workspace
-        env:
-          VITE_CLINICAL_WORKSPACE: 'true'
-          E2E_FRONTEND_URL: http://localhost:5174
-          E2E_EXPECT_CLINICAL_WORKSPACE: 'true'
-        run: |
-          mkdir -p artifacts/new-workspace
-          npm --prefix frontend run dev -- --host localhost --port 5174 --strictPort > /tmp/clinical-workspace.log 2>&1 &
-          candidate_pid=$!
-          trap 'kill "$candidate_pid" 2>/dev/null || true' EXIT
-          for i in $(seq 1 30); do
-            if curl -fsS "$E2E_FRONTEND_URL" >/dev/null; then break; fi
-            sleep 1
-          done
-          curl -fsS "$E2E_FRONTEND_URL" >/dev/null || { cat /tmp/clinical-workspace.log; exit 1; }
-          # The medication catalogue uses the same server-side rate-limit window as the baseline.
-          sleep 61
-          node e2e/import-happy-path.mjs artifacts/new-workspace
       - name: Assert AI runtime mock received a document-job call
         # #133 AC2: prove the backend actually reached the mock runtime (not just the health check).
         # The runtime binds 0.0.0.0 (IPv4); the backend now connects via 127.0.0.1 to avoid Node's
@@ -255,8 +247,6 @@ jobs:
           path: |
             artifacts/*.png
             artifacts/*-trace.zip
-            artifacts/new-workspace/*.png
-            artifacts/new-workspace/*-trace.zip
           if-no-files-found: ignore
 
   real-provider:

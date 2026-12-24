@@ -15,6 +15,6 @@ npm run quality-gate:clinical-workspace
 bash scripts/quality-gate/deploy-clinical-workspace-preview.sh --deploy "$(git rev-parse HEAD)"
 ```
 
-Lo script richiede Vercel CLI e `VERCEL_TOKEN` configurato nell’ambiente. Verifica progetto, protezione SSO, revisione e destinazione. Il frontend può usare soltanto il backend development dedicato. Dopo il deploy, verificare che la sua origine HTTPS esatta sia autorizzata nel backend development e che l’accesso Vercel sia riservato ai collaudatori. Il gate di [collaudo autenticato](../qa/clinical-workspace.md) va completato prima della condivisione agli operatori.
+Lo script richiede Vercel CLI e `VERCEL_TOKEN` configurato nell’ambiente. Verifica progetto, protezione SSO, revisione e destinazione. Il frontend può usare soltanto il backend development dedicato. Dopo il deploy, verificare che la sua origine HTTPS esatta sia autorizzata nel backend development e che l’accesso Vercel sia riservato ai collaudatori. Il [collaudo end-to-end](../qa/clinical-workspace.md) va completato prima della condivisione agli operatori.
 
 Per il censimento API, produrre il report con `node scripts/api-inventory.mjs`. Le dichiarazioni statiche collegano metodi e percorsi ai file sorgente. I percorsi irrisolti e le indicazioni sui permessi richiedono riscontro nei test con ruoli e API reali. Nella verifica d’uso partire da reperibilità di allergie, terapia e parametri, quindi misurare passaggi, correzioni e tempo per completare ingresso, visite e documentazione su desktop e tablet.
