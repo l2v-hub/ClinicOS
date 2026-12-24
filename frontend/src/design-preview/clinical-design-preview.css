@@ -238,3 +238,9 @@
     width: 100%;
   }
 }
+
+.cdp-comparison-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+}

@@ -15,6 +15,14 @@ import '../components/operator/PatientList.css';
 import '../components/shared/intake/IntakePage.css';
 import '../design-system.css';
 import './clinical-design-preview.css';
+import {
+  comparisonAsNeeded,
+  comparisonHistory,
+  comparisonInsulin,
+  comparisonPatient,
+  comparisonTherapies,
+  letterUrl,
+} from './intakeComparison';
 import { draftCases, intakeDetails, residents, therapies } from './previewCases';
 
 const views = [
@@ -39,21 +47,34 @@ type ReviewState = {
   section: IntakeSectionId;
   therapyChecked: boolean;
   allergyChecked: boolean;
+  insulinChecked: boolean;
 };
 
-function remainingChecks({ therapyChecked, allergyChecked }: ReviewState) {
-  return Number(!therapyChecked) + Number(!allergyChecked);
+function remainingChecks(
+  { therapyChecked, allergyChecked, insulinChecked }: ReviewState,
+  comparison: boolean,
+) {
+  return Number(!therapyChecked) + Number(!allergyChecked) + Number(comparison && !insulinChecked);
 }
 
 const initialReview: ReviewState = {
   section: 'terapia',
   therapyChecked: false,
   allergyChecked: false,
+  insulinChecked: false,
 };
 
 const missingTherapy: IntakeMissingStep = {
   section: 'terapia',
   label: 'Conferma la dose del collirio',
+};
+const missingComparisonTherapy: IntakeMissingStep = {
+  section: 'terapia',
+  label: 'Conferma la terapia di dimissione',
+};
+const missingInsulin: IntakeMissingStep = {
+  section: 'terapia',
+  label: 'Verifica la scala insulinica',
 };
 const missingAllergy: IntakeMissingStep = {
   section: 'allergie',
@@ -80,8 +101,16 @@ function SafetySummary({
   );
 }
 
-function TherapySummary({ scenario }: { scenario: number }) {
-  const entries = scenario % 2 === 0 ? therapies : therapies.filter((_, index) => index !== 2);
+function TherapySummary({
+  scenario,
+  comparison = false,
+}: {
+  scenario: number;
+  comparison?: boolean;
+}) {
+  const scenarioTherapies =
+    scenario % 2 === 0 ? therapies : therapies.filter((_, index) => index !== 2);
+  const entries = comparison ? comparisonTherapies : scenarioTherapies;
   return (
     <div
       className="cdp-table-scroll"
@@ -112,6 +141,57 @@ function TherapySummary({ scenario }: { scenario: number }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+function ComparisonTherapyDetails() {
+  return (
+    <>
+      <div>
+        <h3>Al bisogno</h3>
+        <p>{comparisonAsNeeded}</p>
+      </div>
+      <details className="cdp-source">
+        <summary>Terapia domiciliare precedente · storico</summary>
+        <p>{comparisonHistory}</p>
+      </details>
+      <div className="cdp-stack">
+        <h3>Scala insulinica</h3>
+        <p>{comparisonInsulin.context}</p>
+        <div className="cdp-table-scroll" tabIndex={0} role="region" aria-label="Scala insulinica">
+          <table className="cdp-table">
+            <thead>
+              <tr>
+                <th scope="col">Glicemia (mg/dL)</th>
+                <th scope="col">Dose o azione</th>
+              </tr>
+            </thead>
+            <tbody>
+              {comparisonInsulin.rows.map(([range, action]) => (
+                <tr key={range}>
+                  <th scope="row">{range}</th>
+                  <td>{action}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function ComparisonLetter({ children, page }: { children: string; page?: number }) {
+  return (
+    <a
+      className="ds-btn ds-btn--secondary"
+      href={page ? `${letterUrl}#page=${page}` : letterUrl}
+      download={page ? undefined : 'lettera-dimissione-test.pdf'}
+      target={page ? '_blank' : undefined}
+      rel={page ? 'noreferrer' : undefined}
+    >
+      {children}
+    </a>
   );
 }
 
@@ -164,25 +244,34 @@ export default function ClinicalDesignPreview() {
   const viewHeading = useRef<HTMLDivElement>(null);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const reviewCheck = useRef<HTMLInputElement>(null);
-  const { section, therapyChecked, allergyChecked } = reviews[patient.id] ?? initialReview;
+  const insulinCheck = useRef<HTMLInputElement>(null);
+  const comparison = patient.id === comparisonPatient.id;
+  const comparisonChart = chartPatient.id === comparisonPatient.id;
+  const { section, therapyChecked, allergyChecked, insulinChecked } =
+    reviews[patient.id] ?? initialReview;
+  const therapyReady = therapyChecked && (!comparison || insulinChecked);
 
   const sections: Record<IntakeSectionId, IntakeSectionStatus> = {
     anagrafica: { kind: 'done' },
     ingresso: { kind: 'done' },
     allergie: { kind: allergyChecked ? 'done' : 'confirm' },
-    terapia: { kind: therapyChecked ? 'done' : 'confirm' },
+    terapia: { kind: therapyReady ? 'done' : 'confirm' },
     diagnosi: { kind: 'empty' },
     parametri: { kind: 'empty' },
     moduli: { kind: 'empty' },
-    riepilogo: { kind: allergyChecked && therapyChecked ? 'done' : 'empty' },
+    riepilogo: { kind: allergyChecked && therapyReady ? 'done' : 'empty' },
   };
   const missing = [
     ...(allergyChecked ? [] : [missingAllergy]),
-    ...(therapyChecked ? [] : [missingTherapy]),
+    ...(therapyChecked ? [] : [comparison ? missingComparisonTherapy : missingTherapy]),
+    ...(comparison && !insulinChecked ? [missingInsulin] : []),
   ];
   const sectionName = INTAKE_SECTIONS.find((item) => item.id === section)?.label;
   const queryText = query.trim().toLocaleLowerCase('it-IT');
-  const matchingPatients = residents.filter((person) =>
+  const roster = completedIds.includes(comparisonPatient.id)
+    ? [...residents, comparisonPatient]
+    : residents;
+  const matchingPatients = roster.filter((person) =>
     `${nameOf(person)} ${person.room} ${person.situation}`
       .toLocaleLowerCase('it-IT')
       .includes(queryText),
@@ -224,10 +313,35 @@ export default function ClinicalDesignPreview() {
     });
   }
 
-  function showSection(nextSection: IntakeSectionId, focusCheck = false) {
+  const comparisonPending = pending.some((draft) => draft.patient.id === comparisonPatient.id);
+
+  function startComparison() {
+    if (comparisonPending) {
+      startIntake(comparisonPatient);
+      return;
+    }
+    showView('ingresso', () => {
+      setPatient(comparisonPatient);
+      setCompletedIds((ids) => ids.filter((id) => id !== comparisonPatient.id));
+      setDrafts((previous) =>
+        previous.some((draft) => draft.patient.id === comparisonPatient.id)
+          ? previous
+          : [...previous, { patient: comparisonPatient, stage: 'Revisione della lettera' }],
+      );
+      setReviews((previous) => ({
+        ...previous,
+        [comparisonPatient.id]: { ...initialReview, section: 'anagrafica' },
+      }));
+      setNotice('Bozza di collaudo pronta per la revisione.');
+    });
+  }
+
+  function showSection(
+    nextSection: IntakeSectionId,
+    focus: { current: HTMLElement | null } = reviewHeading,
+  ) {
     flushSync(() => updateReview({ section: nextSection }));
-    const destination = focusCheck ? reviewCheck.current : reviewHeading.current;
-    destination?.focus();
+    focus.current?.focus();
   }
 
   return (
@@ -278,13 +392,40 @@ export default function ClinicalDesignPreview() {
                   }
                 />
               </div>
+              <section className="cdp-card cdp-stack" aria-labelledby="cdp-comparison">
+                <h2 id="cdp-comparison">Prova lo stesso ingresso</h2>
+                <p>
+                  Alma Collaudo · terapia di dimissione, scala insulinica e allergia documentata. La
+                  nuova versione simula la bozza prodotta da questa lettera.
+                </p>
+                <div className="cdp-comparison-actions">
+                  <button
+                    type="button"
+                    className="ds-btn ds-btn--primary"
+                    onClick={startComparison}
+                  >
+                    {comparisonPending ? 'Riprendi ingresso di prova' : 'Avvia ingresso di prova'}
+                  </button>
+                  <ComparisonLetter>Scarica il PDF di prova</ComparisonLetter>
+                  <a
+                    className="ds-btn ds-btn--secondary"
+                    href="https://clinicos-eosin.vercel.app/"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Apri la versione attuale
+                  </a>
+                </div>
+              </section>
               {pending.length > 0 && (
                 <section className="plist-card cdp-card" aria-labelledby="cdp-drafts">
                   <h2 id="cdp-drafts">Ingressi in sospeso ({pending.length})</h2>
                   <ul className="cdp-roster">
                     {pending.map((draft) => {
                       const review = reviews[draft.patient.id];
-                      const remaining = review ? remainingChecks(review) : null;
+                      const remaining = review
+                        ? remainingChecks(review, draft.patient.id === comparisonPatient.id)
+                        : null;
                       const status =
                         remaining === null
                           ? draft.stage
@@ -330,7 +471,7 @@ export default function ClinicalDesignPreview() {
                   </search>
                 </div>
                 <p className="cdp-muted" role="status">
-                  {matchingPatients.length} di {residents.length} assistiti
+                  {matchingPatients.length} di {roster.length} assistiti
                 </p>
                 {matchingPatients.length > 0 ? (
                   <ul className="cdp-roster">
@@ -385,7 +526,9 @@ export default function ClinicalDesignPreview() {
                   active={section}
                   missing={missing}
                   onJump={showSection}
-                  onMissing={(step) => showSection(step.section, true)}
+                  onMissing={(step) =>
+                    showSection(step.section, step === missingInsulin ? insulinCheck : reviewCheck)
+                  }
                   busy={false}
                   saveDisabled={false}
                   ready
@@ -421,6 +564,9 @@ export default function ClinicalDesignPreview() {
                         {patient.allergy ?? 'Stato delle allergie da verificare'} · lettera, pagina
                         1.
                       </p>
+                      {comparison && (
+                        <ComparisonLetter page={1}>Apri la lettera · pagina 1</ComparisonLetter>
+                      )}
                       <label>
                         <input
                           type="checkbox"
@@ -436,14 +582,18 @@ export default function ClinicalDesignPreview() {
                   )}
                   {section === 'terapia' && (
                     <>
-                      <TherapySummary scenario={patient.scenario} />
-                      <details className="cdp-source">
-                        <summary>Fonte · lettera, pagina 2</summary>
-                        <p>
-                          Collirio dimostrativo. Instillare una goccia in entrambi gli occhi alle
-                          21:00. Flacone da 5 mL.
-                        </p>
-                      </details>
+                      <TherapySummary scenario={patient.scenario} comparison={comparison} />
+                      {comparison ? (
+                        <ComparisonLetter page={2}>Apri la lettera · pagina 2</ComparisonLetter>
+                      ) : (
+                        <details className="cdp-source">
+                          <summary>Fonte · lettera, pagina 2</summary>
+                          <p>
+                            Collirio dimostrativo. Instillare una goccia in entrambi gli occhi alle
+                            21:00. Flacone da 5 mL.
+                          </p>
+                        </details>
+                      )}
                       <label>
                         <input
                           type="checkbox"
@@ -455,6 +605,22 @@ export default function ClinicalDesignPreview() {
                         />{' '}
                         Confermo dose, via e orario
                       </label>
+                      {comparison && (
+                        <>
+                          <ComparisonTherapyDetails />
+                          <label>
+                            <input
+                              type="checkbox"
+                              ref={insulinCheck}
+                              checked={insulinChecked}
+                              onChange={(event) =>
+                                updateReview({ insulinChecked: event.target.checked })
+                              }
+                            />{' '}
+                            Confermo soglie, unità e istruzioni della scala insulinica
+                          </label>
+                        </>
+                      )}
                     </>
                   )}
                   {section === 'ingresso' && (
@@ -466,7 +632,7 @@ export default function ClinicalDesignPreview() {
                     <p>
                       {missing.length === 0
                         ? 'Dati verificati. L’ingresso è pronto.'
-                        : 'Completa le verifiche di allergia e terapia.'}
+                        : 'Completa le verifiche obbligatorie prima della creazione.'}
                     </p>
                   )}
                   {(section === 'diagnosi' || section === 'parametri' || section === 'moduli') && (
@@ -511,7 +677,8 @@ export default function ClinicalDesignPreview() {
                 {['riepilogo', 'terapia'].includes(chartTab) && (
                   <>
                     <h2>Terapia programmata</h2>
-                    <TherapySummary scenario={chartPatient.scenario} />
+                    <TherapySummary scenario={chartPatient.scenario} comparison={comparisonChart} />
+                    {comparisonChart && <ComparisonTherapyDetails />}
                   </>
                 )}
                 {chartTab === 'allergie' && (
@@ -520,13 +687,13 @@ export default function ClinicalDesignPreview() {
                     <p>{chartPatient.allergy ?? 'Stato da verificare'} · lettera di dimissione.</p>
                   </>
                 )}
-                {['riepilogo', 'parametri'].includes(chartTab) && (
+                {!comparisonChart && ['riepilogo', 'parametri'].includes(chartTab) && (
                   <>
                     <h2>Ultime rilevazioni</h2>
                     <ParameterHistory scenario={chartPatient.scenario} />
                   </>
                 )}
-                {['riepilogo', 'diario'].includes(chartTab) && (
+                {!comparisonChart && ['riepilogo', 'diario'].includes(chartTab) && (
                   <>
                     <h2>Diario di turno</h2>
                     <ul>
@@ -535,7 +702,10 @@ export default function ClinicalDesignPreview() {
                     </ul>
                   </>
                 )}
-                {chartTab === 'documenti' && (
+                {comparisonChart && chartTab === 'documenti' && (
+                  <ComparisonLetter page={1}>Lettera di dimissione · 2 pagine</ComparisonLetter>
+                )}
+                {!comparisonChart && chartTab === 'documenti' && (
                   <>
                     <h2>Documenti</h2>
                     <details className="cdp-source">
