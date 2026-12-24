@@ -200,3 +200,41 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
+
+.cdp-card:has(.cdp-roster) {
+  container: patient-roster / inline-size;
+}
+
+.cdp-view-heading:focus-visible,
+#cdp-review-heading:focus-visible {
+  outline: var(--ds-focus);
+  outline-offset: var(--ds-space-1, 4px);
+}
+
+.cdp-table td,
+.cdp-table th {
+  overflow-wrap: anywhere;
+}
+
+@container patient-roster (width < 44rem) {
+  .cdp-roster-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container patient-roster (width < 23rem) {
+  .cdp-roster-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ds-space-2);
+  }
+
+  .cdp-roster-row .ds-btn {
+    justify-self: start;
+  }
+
+  .cdp-line search,
+  .cdp-search,
+  .cdp-search input {
+    width: 100%;
+  }
+}

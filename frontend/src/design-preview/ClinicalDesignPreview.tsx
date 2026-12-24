@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import '../App.css';
 import { PageHeader } from '../components/shared/PageHeader';
 import { TopNav } from '../components/navigation/TopNav';
 import { PatientIdentity } from '../components/shared/PatientIdentity';
@@ -11,6 +13,7 @@ import {
 } from '../components/shared/intake/intakeProgress';
 import '../components/operator/PatientList.css';
 import '../components/shared/intake/IntakePage.css';
+import '../design-system.css';
 import './clinical-design-preview.css';
 import { draftCases, intakeDetails, residents, therapies } from './previewCases';
 
@@ -32,6 +35,22 @@ const chartTabs = [
 
 type Resident = (typeof residents)[number];
 const nameOf = ({ firstName, lastName }: Resident) => `${firstName} ${lastName}`;
+type ReviewState = {
+  section: IntakeSectionId;
+  therapyChecked: boolean;
+  allergyChecked: boolean;
+};
+
+function remainingChecks({ therapyChecked, allergyChecked }: ReviewState) {
+  return Number(!therapyChecked) + Number(!allergyChecked);
+}
+
+const initialReview: ReviewState = {
+  section: 'terapia',
+  therapyChecked: false,
+  allergyChecked: false,
+};
+
 const missingTherapy: IntakeMissingStep = {
   section: 'terapia',
   label: 'Conferma la dose del collirio',
@@ -134,15 +153,18 @@ function ParameterHistory({ scenario }: { scenario: number }) {
 
 export default function ClinicalDesignPreview() {
   const [view, setView] = useState<View>('pazienti');
-  const [section, setSection] = useState<IntakeSectionId>('terapia');
   const [chartTab, setChartTab] = useState('riepilogo');
   const [query, setQuery] = useState('');
-  const [therapyChecked, setTherapyChecked] = useState(false);
-  const [allergyChecked, setAllergyChecked] = useState(false);
+  const [reviews, setReviews] = useState<Partial<Record<string, ReviewState>>>({});
+  const [drafts, setDrafts] = useState(draftCases);
   const [patient, setPatient] = useState(residents[0]);
   const [chartPatient, setChartPatient] = useState(residents[0]);
   const [completedIds, setCompletedIds] = useState<string[]>([]);
   const [notice, setNotice] = useState('');
+  const viewHeading = useRef<HTMLDivElement>(null);
+  const reviewHeading = useRef<HTMLHeadingElement>(null);
+  const reviewCheck = useRef<HTMLInputElement>(null);
+  const { section, therapyChecked, allergyChecked } = reviews[patient.id] ?? initialReview;
 
   const sections: Record<IntakeSectionId, IntakeSectionStatus> = {
     anagrafica: { kind: 'done' },
@@ -165,15 +187,47 @@ export default function ClinicalDesignPreview() {
       .toLocaleLowerCase('it-IT')
       .includes(queryText),
   );
-  const pending = draftCases.filter((draft) => !completedIds.includes(draft.patient.id));
+  const pending = drafts.filter((draft) => !completedIds.includes(draft.patient.id));
+  const nextDemoPatient = residents.find(
+    (person) => !drafts.some((draft) => draft.patient.id === person.id),
+  );
 
-  function startIntake(person: Resident, startSection: IntakeSectionId) {
-    setPatient(person);
-    setSection(startSection);
-    setAllergyChecked(false);
-    setTherapyChecked(false);
-    setNotice('');
-    setView('ingresso');
+  function updateReview(patch: Partial<ReviewState>) {
+    setReviews((previous) => ({
+      ...previous,
+      [patient.id]: { ...initialReview, ...previous[patient.id], ...patch },
+    }));
+  }
+
+  function showView(nextView: View, update?: () => void) {
+    flushSync(() => {
+      update?.();
+      setView(nextView);
+    });
+    viewHeading.current?.focus();
+  }
+
+  function startIntake(person: Resident, fresh = false) {
+    showView('ingresso', () => {
+      setPatient(person);
+      if (fresh) {
+        setDrafts((previous) => [
+          ...previous,
+          { patient: person, stage: 'Anagrafica da rivedere' },
+        ]);
+        setReviews((previous) => ({
+          ...previous,
+          [person.id]: { ...initialReview, section: 'anagrafica' },
+        }));
+      }
+      setNotice('');
+    });
+  }
+
+  function showSection(nextSection: IntakeSectionId, focusCheck = false) {
+    flushSync(() => updateReview({ section: nextSection }));
+    const destination = focusCheck ? reviewCheck.current : reviewHeading.current;
+    destination?.focus();
   }
 
   return (
@@ -181,7 +235,10 @@ export default function ClinicalDesignPreview() {
       <header className="cdp-brand">
         <a
           href="#/new-version"
-          onClick={() => setView('pazienti')}
+          onClick={(event) => {
+            event.preventDefault();
+            showView('pazienti');
+          }}
           aria-label="ClinicOS, pagina Pazienti"
         >
           ClinicOS
@@ -197,275 +254,307 @@ export default function ClinicalDesignPreview() {
         idPrefix="cdp-view"
         panelId="cdp-main"
       />
-      <main className="cdp-main" id="cdp-main" role="tabpanel" aria-labelledby={`cdp-view-${view}`}>
-        <p role="status" className={notice ? 'cdp-notice' : 'ds-sr-only'}>
-          {notice}
-        </p>
+      <main className="cdp-main">
+        <div id="cdp-main" role="tabpanel" aria-labelledby={`cdp-view-${view}`}>
+          <p role="status" className={notice ? 'cdp-notice' : 'ds-sr-only'}>
+            {notice}
+          </p>
 
-        {view === 'pazienti' && (
-          <div className="patient-list-view cdp-stack">
-            <PageHeader
-              title="Pazienti"
-              subtitle="Reparto A · Casa di cura dimostrativa"
-              actions={
-                <button
-                  type="button"
-                  className="ds-btn ds-btn--primary"
-                  onClick={() => startIntake(residents[0], 'anagrafica')}
-                >
-                  Nuovo ingresso
-                </button>
-              }
-            />
-            {pending.length > 0 && (
-              <section className="plist-card cdp-card" aria-labelledby="cdp-drafts">
-                <h2 id="cdp-drafts">Ingressi in sospeso ({pending.length})</h2>
-                <ul className="cdp-roster">
-                  {pending.map((draft) => (
-                    <li className="cdp-line" key={draft.patient.id}>
-                      <div>
-                        <strong>{nameOf(draft.patient)}</strong>
-                        <p className="cdp-muted">{draft.stage}</p>
-                      </div>
-                      <button
-                        type="button"
-                        className="ds-btn ds-btn--secondary"
-                        onClick={() =>
-                          draft.patient.id === patient.id
-                            ? (setNotice(''), setView('ingresso'))
-                            : startIntake(draft.patient, 'terapia')
-                        }
-                      >
-                        Riprendi ingresso
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            <section className="plist-card cdp-card" aria-labelledby="cdp-roster">
-              <div className="cdp-line">
-                <h2 id="cdp-roster">Assistiti in reparto</h2>
-                <label className="cdp-search">
-                  Cerca paziente
-                  <input
-                    type="search"
-                    className="input-field"
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    placeholder="Nome o camera"
-                  />
-                </label>
+          {view === 'pazienti' && (
+            <div className="patient-list-view cdp-stack">
+              <div className="cdp-view-heading" ref={viewHeading} tabIndex={-1}>
+                <PageHeader
+                  title="Pazienti"
+                  subtitle="Reparto A · Casa di cura dimostrativa"
+                  actions={
+                    <button
+                      type="button"
+                      className="ds-btn ds-btn--primary"
+                      disabled={!nextDemoPatient}
+                      onClick={() => nextDemoPatient && startIntake(nextDemoPatient, true)}
+                    >
+                      Nuovo ingresso
+                    </button>
+                  }
+                />
               </div>
-              <p className="cdp-muted">
-                {matchingPatients.length} di {residents.length} assistiti
-              </p>
-              {matchingPatients.length > 0 ? (
-                <ul className="cdp-roster">
-                  {matchingPatients.map((person) => (
-                    <li className="cdp-roster-row" key={person.id}>
-                      <PatientIdentity patient={person} showLocation={false} compact />
-                      <span>
-                        Camera {person.room} · Letto {person.bed}
-                      </span>
-                      <span className="cdp-muted">{person.situation}</span>
-                      <button
-                        type="button"
-                        className="ds-btn ds-btn--secondary"
-                        aria-label={`Apri cartella di ${nameOf(person)}`}
-                        onClick={() => {
-                          setChartPatient(person);
-                          setChartTab('riepilogo');
-                          setView('cartella');
-                        }}
-                      >
-                        Apri cartella
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="cdp-muted">Nessun paziente trovato.</p>
+              {pending.length > 0 && (
+                <section className="plist-card cdp-card" aria-labelledby="cdp-drafts">
+                  <h2 id="cdp-drafts">Ingressi in sospeso ({pending.length})</h2>
+                  <ul className="cdp-roster">
+                    {pending.map((draft) => {
+                      const review = reviews[draft.patient.id];
+                      const remaining = review ? remainingChecks(review) : null;
+                      const status =
+                        remaining === null
+                          ? draft.stage
+                          : remaining === 0
+                            ? 'Pronto per la creazione'
+                            : remaining === 1
+                              ? '1 verifica da completare'
+                              : `${remaining} verifiche da completare`;
+                      return (
+                        <li className="cdp-line" key={draft.patient.id}>
+                          <div>
+                            <strong>{nameOf(draft.patient)}</strong>
+                            <p className="cdp-muted">{status}</p>
+                          </div>
+                          <button
+                            type="button"
+                            className="ds-btn ds-btn--secondary"
+                            aria-label={`Riprendi ingresso di ${nameOf(draft.patient)}`}
+                            onClick={() => startIntake(draft.patient)}
+                          >
+                            Riprendi ingresso
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
               )}
-            </section>
-          </div>
-        )}
-
-        {view === 'ingresso' && (
-          <div className="cdp-stack">
-            <PageHeader
-              title="Ingresso paziente"
-              subtitle={`${nameOf(patient)} · Revisione della lettera di dimissione`}
-              actions={
-                <span className="cdp-allergy-label">
-                  {patient.allergy
-                    ? `Allergia documentata · ${patient.allergy}`
-                    : 'Allergie da verificare'}
-                </span>
-              }
-            />
-            <div className="intake-page__grid cdp-intake">
-              <IntakeIndex
-                sections={sections}
-                active={section}
-                missing={missing}
-                onJump={setSection}
-                onMissing={(step) => setSection(step.section)}
-                busy={false}
-                saveDisabled={false}
-                ready
-                creating={false}
-                onCreate={() => {
-                  setCompletedIds((ids) => [...new Set([...ids, patient.id])]);
-                  setChartPatient(patient);
-                  setChartTab('riepilogo');
-                  setNotice('Ingresso dimostrativo completato.');
-                  setView('cartella');
-                }}
-                saveLabel="Salva e chiudi"
-                onSave={() => {
-                  setCompletedIds((ids) => ids.filter((id) => id !== patient.id));
-                  setNotice('Ingresso salvato per questa prova.');
-                  setView('pazienti');
-                }}
-                error={null}
-                compactReview
-              />
-              <section className="cdp-card cdp-intake-body" aria-label={sectionName}>
-                <h2>{sectionName}</h2>
-                {section === 'anagrafica' && (
-                  <PatientIdentity patient={patient} showLocation={false} compact />
-                )}
-                {section === 'allergie' && (
-                  <>
-                    <p>
-                      {patient.allergy ?? 'Stato delle allergie da verificare'} · lettera, pagina 1.
-                    </p>
-                    <label>
+              <section className="plist-card cdp-card" aria-labelledby="cdp-roster">
+                <div className="cdp-line">
+                  <h2 id="cdp-roster">Assistiti in reparto</h2>
+                  <search>
+                    <label className="cdp-search">
+                      Cerca paziente
                       <input
-                        type="checkbox"
-                        checked={allergyChecked}
-                        onChange={(event) => setAllergyChecked(event.target.checked)}
-                      />{' '}
-                      Ho verificato il dato nella lettera
+                        type="search"
+                        className="input-field"
+                        value={query}
+                        onChange={(event) => setQuery(event.target.value)}
+                        placeholder="Nome o camera"
+                      />
                     </label>
-                  </>
-                )}
-                {section === 'terapia' && (
-                  <>
-                    <TherapySummary scenario={patient.scenario} />
-                    <details className="cdp-source">
-                      <summary>Fonte · lettera, pagina 2</summary>
-                      <p>
-                        Collirio dimostrativo. Instillare una goccia in entrambi gli occhi alle
-                        21:00. Flacone da 5 mL.
-                      </p>
-                    </details>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={therapyChecked}
-                        onChange={(event) => setTherapyChecked(event.target.checked)}
-                      />{' '}
-                      Confermo dose, via e orario
-                    </label>
-                  </>
-                )}
-                {section === 'ingresso' && (
-                  <p>
-                    Reparto A · Camera {patient.room} · Letto {patient.bed}
-                  </p>
-                )}
-                {section === 'riepilogo' && (
-                  <p>
-                    {missing.length === 0
-                      ? 'Dati verificati. L’ingresso è pronto.'
-                      : 'Completa le verifiche di allergia e terapia.'}
-                  </p>
-                )}
-                {(section === 'diagnosi' || section === 'parametri' || section === 'moduli') && (
-                  <ul>
-                    {intakeDetails[section].map((item) => (
-                      <li key={item}>{item}</li>
+                  </search>
+                </div>
+                <p className="cdp-muted" role="status">
+                  {matchingPatients.length} di {residents.length} assistiti
+                </p>
+                {matchingPatients.length > 0 ? (
+                  <ul className="cdp-roster">
+                    {matchingPatients.map((person) => (
+                      <li className="cdp-roster-row" key={person.id}>
+                        <PatientIdentity patient={person} showLocation={false} compact />
+                        <span>
+                          Camera {person.room} · Letto {person.bed}
+                        </span>
+                        <span className="cdp-muted">{person.situation}</span>
+                        <button
+                          type="button"
+                          className="ds-btn ds-btn--secondary"
+                          aria-label={`Apri cartella di ${nameOf(person)}`}
+                          onClick={() =>
+                            showView('cartella', () => {
+                              setChartPatient(person);
+                              setChartTab('riepilogo');
+                            })
+                          }
+                        >
+                          Apri cartella
+                        </button>
+                      </li>
                     ))}
                   </ul>
+                ) : (
+                  <p className="cdp-muted">Nessun paziente trovato.</p>
                 )}
               </section>
             </div>
-          </div>
-        )}
+          )}
 
-        {view === 'cartella' && (
-          <div className="cdp-stack patient-record-view">
-            <PageHeader
-              title={nameOf(chartPatient)}
-              subtitle={`Camera ${chartPatient.room} · Letto ${chartPatient.bed} · Reparto A`}
-            />
-            <SafetySummary
-              allergy={chartPatient.allergy}
-              openAllergies={() => setChartTab('allergie')}
-            />
-            <TopNav
-              variant="level3"
-              items={chartTabs}
-              activeKey={chartTab}
-              onChange={setChartTab}
-              ariaLabel="Sezioni cliniche"
-              idPrefix="cdp-chart"
-              panelId="cdp-chart-panel"
-            />
-            <div
-              className="cdp-card cdp-stack"
-              id="cdp-chart-panel"
-              role="tabpanel"
-              aria-labelledby={`cdp-chart-${chartTab}`}
-            >
-              {['riepilogo', 'terapia'].includes(chartTab) && (
-                <>
-                  <h2>Terapia programmata</h2>
-                  <TherapySummary scenario={chartPatient.scenario} />
-                </>
-              )}
-              {chartTab === 'allergie' && (
-                <>
-                  <h2>Allergie</h2>
-                  <p>{chartPatient.allergy ?? 'Stato da verificare'} · lettera di dimissione.</p>
-                </>
-              )}
-              {['riepilogo', 'parametri'].includes(chartTab) && (
-                <>
-                  <h2>Ultime rilevazioni</h2>
-                  <ParameterHistory scenario={chartPatient.scenario} />
-                </>
-              )}
-              {['riepilogo', 'diario'].includes(chartTab) && (
-                <>
-                  <h2>Diario di turno</h2>
-                  <ul>
-                    <li>08:10 · Infermiere · Parametri rilevati e consegna aggiornata.</li>
-                    <li>Ieri, 17:20 · Medico · Follow-up programmato.</li>
-                  </ul>
-                </>
-              )}
-              {chartTab === 'documenti' && (
-                <>
-                  <h2>Documenti</h2>
-                  <details className="cdp-source">
-                    <summary>Lettera di dimissione · 4 pagine</summary>
+          {view === 'ingresso' && (
+            <div className="cdp-stack">
+              <div className="cdp-view-heading" ref={viewHeading} tabIndex={-1}>
+                <PageHeader
+                  title="Ingresso paziente"
+                  subtitle={`${nameOf(patient)} · Revisione della lettera di dimissione`}
+                  actions={
+                    <span className="cdp-allergy-label">
+                      {patient.allergy
+                        ? `Allergia documentata · ${patient.allergy}`
+                        : 'Allergie da verificare'}
+                    </span>
+                  }
+                />
+              </div>
+              <div className="intake-page__grid cdp-intake">
+                <IntakeIndex
+                  sections={sections}
+                  active={section}
+                  missing={missing}
+                  onJump={showSection}
+                  onMissing={(step) => showSection(step.section, true)}
+                  busy={false}
+                  saveDisabled={false}
+                  ready
+                  creating={false}
+                  onCreate={() =>
+                    showView('cartella', () => {
+                      setCompletedIds((ids) => [...new Set([...ids, patient.id])]);
+                      setChartPatient(patient);
+                      setChartTab('riepilogo');
+                      setNotice('Ingresso dimostrativo completato.');
+                    })
+                  }
+                  saveLabel="Salva e chiudi"
+                  onSave={() =>
+                    showView('pazienti', () => {
+                      setCompletedIds((ids) => ids.filter((id) => id !== patient.id));
+                      setNotice('Ingresso salvato per questa prova.');
+                    })
+                  }
+                  error={null}
+                  compactReview
+                />
+                <section className="cdp-card cdp-intake-body" aria-labelledby="cdp-review-heading">
+                  <h2 id="cdp-review-heading" tabIndex={-1} ref={reviewHeading}>
+                    {sectionName}
+                  </h2>
+                  {section === 'anagrafica' && (
+                    <PatientIdentity patient={patient} showLocation={false} compact />
+                  )}
+                  {section === 'allergie' && (
+                    <>
+                      <p>
+                        {patient.allergy ?? 'Stato delle allergie da verificare'} · lettera, pagina
+                        1.
+                      </p>
+                      <label>
+                        <input
+                          type="checkbox"
+                          ref={reviewCheck}
+                          checked={allergyChecked}
+                          onChange={(event) =>
+                            updateReview({ allergyChecked: event.target.checked })
+                          }
+                        />{' '}
+                        Ho verificato il dato nella lettera
+                      </label>
+                    </>
+                  )}
+                  {section === 'terapia' && (
+                    <>
+                      <TherapySummary scenario={patient.scenario} />
+                      <details className="cdp-source">
+                        <summary>Fonte · lettera, pagina 2</summary>
+                        <p>
+                          Collirio dimostrativo. Instillare una goccia in entrambi gli occhi alle
+                          21:00. Flacone da 5 mL.
+                        </p>
+                      </details>
+                      <label>
+                        <input
+                          type="checkbox"
+                          ref={reviewCheck}
+                          checked={therapyChecked}
+                          onChange={(event) =>
+                            updateReview({ therapyChecked: event.target.checked })
+                          }
+                        />{' '}
+                        Confermo dose, via e orario
+                      </label>
+                    </>
+                  )}
+                  {section === 'ingresso' && (
                     <p>
-                      Documento dimostrativo. A pagina 1 sono riportate le allergie, a pagina 2 la
-                      terapia.
+                      Reparto A · Camera {patient.room} · Letto {patient.bed}
                     </p>
-                  </details>
-                  <ul>
-                    <li>Referto di laboratorio · 2 pagine</li>
-                    <li>Piano di follow-up · 1 pagina</li>
-                  </ul>
-                </>
-              )}
+                  )}
+                  {section === 'riepilogo' && (
+                    <p>
+                      {missing.length === 0
+                        ? 'Dati verificati. L’ingresso è pronto.'
+                        : 'Completa le verifiche di allergia e terapia.'}
+                    </p>
+                  )}
+                  {(section === 'diagnosi' || section === 'parametri' || section === 'moduli') && (
+                    <ul>
+                      {intakeDetails[section].map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              </div>
             </div>
-          </div>
-        )}
+          )}
+
+          {view === 'cartella' && (
+            <div className="cdp-stack patient-record-view">
+              <div className="cdp-view-heading" ref={viewHeading} tabIndex={-1}>
+                <PageHeader
+                  title={nameOf(chartPatient)}
+                  subtitle={`Camera ${chartPatient.room} · Letto ${chartPatient.bed} · Reparto A`}
+                />
+              </div>
+              <SafetySummary
+                allergy={chartPatient.allergy}
+                openAllergies={() => setChartTab('allergie')}
+              />
+              <TopNav
+                variant="level3"
+                items={chartTabs}
+                activeKey={chartTab}
+                onChange={setChartTab}
+                ariaLabel="Sezioni cliniche"
+                idPrefix="cdp-chart"
+                panelId="cdp-chart-panel"
+              />
+              <div
+                className="cdp-card cdp-stack"
+                id="cdp-chart-panel"
+                role="tabpanel"
+                aria-labelledby={`cdp-chart-${chartTab}`}
+              >
+                {['riepilogo', 'terapia'].includes(chartTab) && (
+                  <>
+                    <h2>Terapia programmata</h2>
+                    <TherapySummary scenario={chartPatient.scenario} />
+                  </>
+                )}
+                {chartTab === 'allergie' && (
+                  <>
+                    <h2>Allergie</h2>
+                    <p>{chartPatient.allergy ?? 'Stato da verificare'} · lettera di dimissione.</p>
+                  </>
+                )}
+                {['riepilogo', 'parametri'].includes(chartTab) && (
+                  <>
+                    <h2>Ultime rilevazioni</h2>
+                    <ParameterHistory scenario={chartPatient.scenario} />
+                  </>
+                )}
+                {['riepilogo', 'diario'].includes(chartTab) && (
+                  <>
+                    <h2>Diario di turno</h2>
+                    <ul>
+                      <li>08:10 · Infermiere · Parametri rilevati e consegna aggiornata.</li>
+                      <li>Ieri, 17:20 · Medico · Follow-up programmato.</li>
+                    </ul>
+                  </>
+                )}
+                {chartTab === 'documenti' && (
+                  <>
+                    <h2>Documenti</h2>
+                    <details className="cdp-source">
+                      <summary>Lettera di dimissione · 4 pagine</summary>
+                      <p>
+                        Documento dimostrativo. A pagina 1 sono riportate le allergie, a pagina 2 la
+                        terapia.
+                      </p>
+                    </details>
+                    <ul>
+                      <li>Referto di laboratorio · 2 pagine</li>
+                      <li>Piano di follow-up · 1 pagina</li>
+                    </ul>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
       </main>
     </div>
   );
