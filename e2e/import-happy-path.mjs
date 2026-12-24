@@ -7,9 +7,8 @@
 // Requires backend (:3001, AI_PROVIDER=mock + mock runtime) + frontend (:5173) running.
 //   node e2e/import-happy-path.mjs <outDir>
 import { chromium } from 'playwright';
-import { writeFixtures } from './fixtures.mjs';
+import { FIXTURES } from './fixtures.mjs';
 import { resolve } from 'node:path';
-import { tmpdir } from 'node:os';
 import { randomInt } from 'node:crypto';
 import CodiceFiscale from 'codice-fiscale-js';
 
@@ -33,7 +32,6 @@ if (expectClinicalWorkspace) {
 // calls the API directly (outside the SPA, which attaches these itself) for setup/verification.
 const OPERATOR_HEADERS = { 'X-Operator-Id': 'SEED-OP-001', 'X-Operator-Role': 'operatore' };
 const outDir = process.argv[2] ?? '.';
-const fx = writeFixtures(resolve(tmpdir(), 'clinicos-e2e-fixtures'));
 // #265: each viewport exercises a different explicit allergy status; both must persist.
 const VIEWPORTS = [
   {
@@ -91,7 +89,7 @@ async function gotoPatientList(page) {
   await page.waitForTimeout(900);
   await page.getByText('Operatore', { exact: true }).click();
   if (expectClinicalWorkspace) {
-    await page.locator('.clinical-workspace').waitFor({ state: 'visible' });
+    await page.locator('.app-shell--clinical-workspace').waitFor({ state: 'visible' });
   }
   await page.waitForTimeout(1300);
   await page.getByText('Pazienti').first().click();
@@ -134,6 +132,7 @@ try {
       httpFailures.push(`${r.status()} ${r.url()}`);
     });
     const tag = `req020-${vp.name}`;
+    const pdfName = `dimissione-sintetica-${vp.name}.pdf`;
     const lastName = `Sintetico_${vp.name}`;
     try {
       await gotoPatientList(page);
@@ -141,7 +140,10 @@ try {
       await page.waitForTimeout(700);
 
       // Multi-file upload (pdf + jpg).
-      await page.setInputFiles('input[type=file][multiple]', [fx.pdf, fx.jpg]);
+      await page.setInputFiles('input[type=file][multiple]', [
+        { name: pdfName, mimeType: 'application/pdf', buffer: FIXTURES.pdf },
+        { name: 'foto-documento.jpg', mimeType: 'image/jpeg', buffer: FIXTURES.jpg },
+      ]);
       await page.waitForTimeout(1200);
       await page.screenshot({ path: resolve(outDir, `${tag}-1-upload.png`) });
 
@@ -150,7 +152,8 @@ try {
       await closeImport.click();
       await page.getByRole('button', { name: 'Salva e chiudi', exact: true }).click();
       const pending = page.getByRole('button', {
-        name: /Riprendi importazione.*dimissione-sintetica/i,
+        name: `Riprendi importazione · ${pdfName}`,
+        exact: true,
       });
       await pending.waitFor({ state: 'visible' });
       await page.getByText('Importa dimissione').first().click();

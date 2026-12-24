@@ -3577,7 +3577,7 @@ export default function App({ clinicalWorkspace = false }: { clinicalWorkspace?:
   return (
     <RosterOrderContext.Provider value={rosterOrder}>
       <div
-        className={`app-shell${mobileNavOpen ? ' app-shell--nav-open' : ''}${clinicalWorkspace ? ' clinical-workspace' : ''}`}
+        className={`app-shell${mobileNavOpen ? ' app-shell--nav-open' : ''}${clinicalWorkspace ? ' app-shell--clinical-workspace' : ''}`}
       >
         {clinicalWorkspace && (
           <a
