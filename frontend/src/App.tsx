@@ -450,7 +450,8 @@ function mapAppointmentDTO(r: Record<string, unknown>): Appuntamento {
 
 // ── App ────────────────────────────────────────────────────────────────────────
 
-export default function App() {
+export default function App({ clinicalWorkspace = false }: { clinicalWorkspace?: boolean }) {
+  const clinicalContent = useRef<HTMLElement>(null);
   const [utente, setUtente] = useState<UtenteApp | null>(null);
   const [consegnaDraftStore] = useState(createConsegnaDraftStore);
   const [assessmentDraftStore] = useState(createAssessmentDraftStore);
@@ -3575,7 +3576,21 @@ export default function App() {
 
   return (
     <RosterOrderContext.Provider value={rosterOrder}>
-      <div className={`app-shell${mobileNavOpen ? ' app-shell--nav-open' : ''}`}>
+      <div
+        className={`app-shell${mobileNavOpen ? ' app-shell--nav-open' : ''}${clinicalWorkspace ? ' clinical-workspace' : ''}`}
+      >
+        {clinicalWorkspace && (
+          <a
+            className="ds-btn ds-btn--primary clinical-skip-link"
+            href="#clinical-content"
+            onClick={(event) => {
+              event.preventDefault();
+              clinicalContent.current?.focus();
+            }}
+          >
+            Vai al contenuto
+          </a>
+        )}
         {/* Scrim per il drawer di navigazione mobile (≤1023px) */}
         {mobileNavOpen && (
           <div
@@ -3623,7 +3638,7 @@ export default function App() {
         <div className="main-area-clean">
           {authStatus?.temporaryDemo && (
             <div className="demo-mode-chip" role="status">
-              <strong>DEMO</strong>
+              <strong>{clinicalWorkspace ? 'NUOVA INTERFACCIA' : 'DEMO'}</strong>
               <span>Solo dati sintetici · azioni persistenti</span>
             </div>
           )}
@@ -3797,7 +3812,12 @@ export default function App() {
           )}
 
           {/* Page content */}
-          <main className="page-content content-panel">
+          <main
+            className="page-content content-panel"
+            id={clinicalWorkspace ? 'clinical-content' : undefined}
+            tabIndex={clinicalWorkspace ? -1 : undefined}
+            ref={clinicalContent}
+          >
             <WidgetGroup
               key={`${navKey}:${pazienteSelezionato?.id ?? ''}`}
               controls={navKey !== 'dettaglio-paziente' && navKey !== 'operator-dashboard'}

@@ -78,6 +78,9 @@ async function gotoPatientList(page) {
   await page.goto(FRONTEND, { waitUntil: 'networkidle', timeout: 30000 });
   await page.waitForTimeout(900);
   await page.getByText('Operatore', { exact: true }).click();
+  if (process.env.E2E_EXPECT_CLINICAL_WORKSPACE === 'true') {
+    await page.locator('.clinical-workspace').waitFor({ state: 'visible' });
+  }
   await page.waitForTimeout(1300);
   await page.getByText('Pazienti').first().click();
   await page.waitForTimeout(900);
