@@ -20,6 +20,15 @@
       ]
     },
     {
+      "source": "/NewUI/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         {
@@ -47,7 +56,11 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!assets/).*)",
+      "source": "/NewUI",
+      "destination": "/NewUI/index.html"
+    },
+    {
+      "source": "/((?!assets/|NewUI(?:/|$)).*)",
       "destination": "/index.html"
     }
   ]
