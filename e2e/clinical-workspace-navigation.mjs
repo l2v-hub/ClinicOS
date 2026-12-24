@@ -120,6 +120,9 @@ async function mockEveryRequest(page, frontendOrigin) {
       });
     }
 
+    if (method === 'GET' && pathname === '/intake/drafts' && url.searchParams.has('includePending'))
+      return json(route, { drafts: [], pending: [] });
+
     // Navigation screens can ask for read-model data on entry. Empty synthetic collections are
     // enough for this smoke. No write request is allowed to pass through to a real service.
     const body = method === 'GET' ? [] : { ok: true };
