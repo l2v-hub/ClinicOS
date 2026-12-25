@@ -58,7 +58,7 @@ const ROUTES = [
 // Bug #274: quantity units — include full Italian words (compressa/e, capsula/e, fiala/e, bustina/e,
 // goccia/gocce, supposta/e) besides the abbreviated forms.
 const UNITS =
-  'Cpr|Cps|Cp|compress[ae]|capsul[ae]|Dosi|Dose|Fl|F|fial[ae]|Bs|Bust|bustin[ae]|ml|mL|gtt|gocce|goccia|gc|Puff|Supp|suppost[ae]|Cerotti|Cerotto';
+  'Cpr|Cps|Cp|compress[ae]|capsul[ae]|Dosi|Dose|Fl|F|fial[ae]|Bs|Bust|bust[ae]|bustin[ae]|misurin[oi]|ml|mL|gtt|gocce|goccia|gc|Puff|Supp|suppost[ae]|Cerotti|Cerotto';
 const DAYS = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
 
 const ROUTE_RE = new RegExp(`\\(\\s*(${ROUTES.join('|')})\\s*\\)`, 'i');
@@ -73,7 +73,7 @@ const ROUTE_PHRASES: Array<[RegExp, string]> = [
   [/\b(transdermic[ao]|cerotto\s+transdermico)\b/i, 'TD'],
   [/\b(per\s+inalazione|inalatori[ao]|inalazione)\b/i, 'INAL'],
   [/\b(per\s+via\s+rettale|rettale)\b/i, 'RETT'],
-  [/\b(oftalmic[ao]|collirio)\b/i, 'OFT'],
+  [/\b(oftalmic[ao]|collirio|entrambi gli occhi)\b/i, 'OFT'],
   [/\b(spray\s+nasale|nasale)\b/i, 'NAS'],
   [/\b(vaginale)\b/i, 'VAG'],
   [/\b(uso\s+topico|topic[ao]|cutane[ao])\b/i, 'TOP'],
@@ -581,7 +581,9 @@ function trovaListaOrari(testo: string, collocato: Uint8Array, primoCampoEsplici
 export function parseTherapyLine(line: string): ParsedTherapyRow {
   const originalText = line.trim();
   // `originalText` resta verbatim per l'audit; l'estrazione lavora sulla riga senza etichetta.
-  const testo = withoutInlineTherapyLabel(originalText)
+  const testo = withoutInlineTherapyLabel(
+    originalText.replace(/^(?:[-–•*]+)\s+/, '').replace(/^\*\*(?=\p{L})/u, ''),
+  )
     .replace(PREFISSO_TERAPIA, '')
     .replace(/^(?:\d+[.)]|\(\d+\))\s+(?=\p{L})/u, '');
   const prn = /\bal\s+bisogno\b/i.test(testo);
@@ -611,25 +613,48 @@ export function parseTherapyLine(line: string): ParsedTherapyRow {
   const viaSomministrazione = via?.code ?? '';
   marca(via?.index, via?.length ?? 0);
 
-  let qtyM: RegExpMatchArray | null = testo.match(QTY_RE);
-  let quantita = qtyM ? `${qtyM[1]} ${qtyM[2]}` : '';
-  marca(qtyM?.index, qtyM?.[0].length ?? 0);
-
-  // Le unità di una fascia glicemica ("150-200: 2 UI") non sono il dosaggio del farmaco.
+  // Le unità di una fascia glicemica non sono il dosaggio del farmaco.
   const { rules: glucoseScale, spans: glucoseSpans } = findGlucoseRules(testo);
   const inGlucoseSpan = (index: number) =>
     glucoseSpans.some((s) => index >= s.index && index < s.index + s.length);
   const dosi = [...testo.matchAll(new RegExp(DOSE_RE.source, 'gi'))].filter(
     (m) => m.index != null && !inGlucoseSpan(m.index),
   );
-  // Un volume semplice seguito da un altro dosaggio è la confezione ("FL 20ML 0,75MG/ML",
-  // "SCIR 200ML 67G/100ML", "1 FL 10 ML 100 UI/ML"): il dosaggio è quello successivo.
   const soloVolume = (m: RegExpMatchArray) => /^ml$/i.test(m[2]) && !m[3] && !/[/+]/.test(m[1]);
-  const doseM = dosi.find((m, i) => !(soloVolume(m) && i < dosi.length - 1)) ?? null;
-  // La lettura della confezione è un'interpretazione: la riga la conferma l'operatore.
-  const confezioneScavalcata = doseM !== null && doseM !== dosi[0];
-  const dosaggio = doseM ? doseM[0].replace(/\s+/g, ' ').trim() : '';
-  marca(doseM?.index, doseM?.[0].length ?? 0);
+  const strength = testo.match(
+    /\b\d+(?:[.,]\d+)?\s*%(?:\s*\+\s*\d+(?:[.,]\d+)?\s*%)?|\b\d+(?:[.,]\d+)?\s*MCG\s*\/\s*(?:ORA|H)\b/i,
+  );
+  const amount = strength ?? dosi.find((m, i) => !(soloVolume(m) && i < dosi.length - 1)) ?? null;
+  const bottle = testo.match(/\b\d+\s*(?:fl|flacon[ei])\s+\d+(?:[.,]\d+)?\s*ml\b/i);
+  const inBottle = (index: number) =>
+    bottle?.index != null && index >= bottle.index && index < bottle.index + bottle[0].length;
+  const measures = [...testo.matchAll(new RegExp(QTY_RE.source, 'gi'))].filter(
+    (m) => m.index != null && !inGlucoseSpan(m.index) && !inBottle(m.index),
+  );
+  marca(bottle?.index, bottle?.[0].length ?? 0);
+  const afterStrength = measures.find(
+    (m) => amount?.index != null && m.index! >= amount.index + amount[0].length,
+  );
+  let qtyM: RegExpMatchArray | null = afterStrength ?? measures[0] ?? null;
+  let quantita = qtyM ? `${qtyM[1]} ${qtyM[2]}` : '';
+  marca(qtyM?.index, qtyM?.[0].length ?? 0);
+
+  const doseM = amount && dosi.includes(amount) ? amount : null;
+  const packageVolume =
+    doseM &&
+    soloVolume(doseM) &&
+    (inBottle(doseM.index!) || (afterStrength && !/^ml$/i.test(afterStrength[2])));
+  const confezioneScavalcata = Boolean(
+    packageVolume || (amount && amount !== dosi[0] && dosi.length),
+  );
+  const dosaggio = packageVolume ? '' : (amount?.[0].replace(/\s+/g, ' ').trim() ?? '');
+  if (!packageVolume) marca(amount?.index, amount?.[0].length ?? 0);
+  // Marcare una confezione serve a leggere l'orario contiguo, ma conservarla nelle note.
+  const packageMatch =
+    bottle ?? (packageVolume ? doseM : strength ? dosi.find(soloVolume) : undefined);
+  marca(packageMatch?.index, packageMatch?.[0].length ?? 0);
+  const packageUnits = afterStrength && measures[0] !== afterStrength ? measures[0] : undefined;
+  marca(packageUnits?.index, packageUnits?.[0].length ?? 0);
   // Insulina con concentrazione ("100 UI /ML 10 Ui"): le unità dopo la concentrazione sono la
   // quantità somministrata.
   // Un volume prima della concentrazione è la penna/il flacone ("LANTUS 3 ML 100 UI/ML 10 UI").
@@ -721,7 +746,8 @@ export function parseTherapyLine(line: string): ParsedTherapyRow {
   const dopoNome = testo.slice(nomeGrezzo.length);
   const marcatori = [
     dopoNome.search(ROUTE_RE),
-    doseM ? dopoNome.indexOf(doseM[0]) : -1,
+    amount ? dopoNome.indexOf(amount[0]) : -1,
+    packageUnits ? dopoNome.indexOf(packageUnits[0]) : -1,
     qtyM ? dopoNome.indexOf(qtyM[0]) : -1,
     dopoNome.search(/\b(?:alle\s+)?ore\b/i),
     // Una forma farmaceutica non contiene separatori di elenco: da li' in poi la riga sta
@@ -750,7 +776,7 @@ export function parseTherapyLine(line: string): ParsedTherapyRow {
   const listaOrari = trovaListaOrari(
     testo,
     collocato,
-    Math.min(qtyM?.index ?? Infinity, doseM?.index ?? Infinity, via?.index ?? Infinity),
+    Math.min(qtyM?.index ?? Infinity, amount?.index ?? Infinity, via?.index ?? Infinity),
   );
   const orari = listaOrari?.orari ?? [];
   marca(listaOrari?.index, listaOrari?.length ?? 0);
@@ -764,7 +790,19 @@ export function parseTherapyLine(line: string): ParsedTherapyRow {
     } else corrente += testo[i];
   }
   if (corrente.trim()) frammenti.push(corrente.trim());
-  const note = frammenti
+  const note = [
+    ...frammenti,
+    ...(via?.code === 'OFT' &&
+    /\bentrambi gli occhi\b/i.test(testo) &&
+    !frammenti.some((f) => /entrambi gli occhi/i.test(f))
+      ? ['entrambi gli occhi']
+      : []),
+    ...new Set(
+      [packageUnits, packageMatch].flatMap((part) =>
+        part && part !== qtyM ? [`Confezione: ${part[0]}`] : [],
+      ),
+    ),
+  ]
     .join(' ')
     .replace(/[()*]/g, ' ')
     .replace(/(^|\s)[-,.;:/]+(?=\s|$)/g, ' ')

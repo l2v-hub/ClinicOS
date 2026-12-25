@@ -81,13 +81,13 @@ export function dayToIso(d: string): number {
 export function mapForma(raw: string): string | null {
   const f = (raw || '').trim().toLowerCase();
   if (isInhalerForm(f)) return 'inalatore';
-  if (/\bcpr\b|compress/.test(f)) return 'compressa';
-  if (/\bcps\b|\bcp\b|capsul/.test(f)) return 'capsula';
+  if (/\b(?:cpr|cp)\b|compress/.test(f)) return 'compressa';
+  if (/\bcps\b|capsul/.test(f)) return 'capsula';
   if (/scir|siropp|sciropp/.test(f)) return 'sciroppo';
   if (/fial|\bfl\b/.test(f)) return 'fiala';
   if (/flac/.test(f)) return 'flacone';
   if (/bust/.test(f)) return 'bustina';
-  if (/gocc|gtt/.test(f)) return 'gocce';
+  if (/gocc|gtt|\bcoll(?:irio)?\b/.test(f)) return 'gocce';
   if (/cerott/.test(f)) return 'cerotto';
   if (/crema|pomat|gel|unguent/.test(f)) return 'crema';
   return PHARMA_FORMS.includes(f) ? f : null;
@@ -95,6 +95,11 @@ export function mapForma(raw: string): string | null {
 
 const UNIT_ALIASES: Record<string, string> = {
   cpr: 'compressa',
+  cp: 'compressa',
+  misurino: 'misurino',
+  misurini: 'misurino',
+  busta: 'bustina',
+  buste: 'bustina',
   compressa: 'compressa',
   compresse: 'compressa',
   cps: 'capsula',

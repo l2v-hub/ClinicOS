@@ -28,6 +28,7 @@ export const ADMIN_UNITS = [
   'bustina',
   'fiala',
   'puff',
+  'misurino',
 ];
 export const DIVISIBLE_UNITS = new Set(['compressa']); // tablet is the only inherently splittable form
 

@@ -406,7 +406,10 @@ ${JSON.stringify(interpretation)}`,
           const reconciled = applyClinicalReview(group, review);
           if (!cfg.medicationGate) return reconciled;
           const rows = await mapLimit(
-            reviewedTherapyRows(review).map((row, index) => ({ row, index })),
+            reviewedTherapyRows(review, group._narrative.therapyText).map((row, index) => ({
+              row,
+              index,
+            })),
             2,
             async ({ row, index }) => {
               const original = String(row.originalText ?? '');

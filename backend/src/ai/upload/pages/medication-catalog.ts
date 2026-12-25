@@ -121,7 +121,7 @@ export function modelMedicationRow(row: Json): Json {
         ? []
         : [...schedule.matchAll(/\b(\d{1,2}:\d{2})\b/g)].map((match) => match[1].padStart(5, '0')),
     ...(prn ? { tipo: 'al_bisogno' } : {}),
-    note: schedule.trim().replace(/^[\s:;]+/, ''),
+    note: String(row.note || schedule.trim().replace(/^[\s:;]+/, '')),
     // This proposal remains explicitly reviewed until the final operational mapping has been checked.
     stato: 'da_verificare',
   };

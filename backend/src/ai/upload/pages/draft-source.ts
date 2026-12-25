@@ -131,14 +131,21 @@ export function pageTherapyRows(result: Json): Json[] {
     const groupConflicts = conflicts.filter((c) =>
       c.candidates.some((candidate) => candidate.sources.some((s) => s.groupId === group.groupId)),
     );
-    const inventory =
-      group.medicationRows ??
-      (group.clinicalReview
-        ? reviewedTherapyRows(group.clinicalReview)
-        : therapySourceInventory(
-            group._narrative as unknown as Record<string, unknown>,
-            object(object(group._full).cartella).farmaci,
-          ));
+    const reviewed = group.clinicalReview
+      ? reviewedTherapyRows(group.clinicalReview, group._narrative.therapyText)
+      : null;
+    const inventory = group.medicationRows
+      ? [
+          ...group.medicationRows,
+          ...(reviewed ?? []).filter(
+            (row) => !group.medicationRows!.some((stored) => sameTherapySource(stored, row)),
+          ),
+        ]
+      : (reviewed ??
+        therapySourceInventory(
+          group._narrative as unknown as Record<string, unknown>,
+          object(object(group._full).cartella).farmaci,
+        ));
     for (const row of inventory) {
       const matches = groupConflicts.filter(
         (c) =>
