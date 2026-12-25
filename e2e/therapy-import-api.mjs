@@ -96,6 +96,21 @@ try {
   });
   jobIds.push(job.id);
 
+  // The direct confirmation endpoint must not silently archive an unreviewed therapy.
+  const unreviewed = await af(`${base}/ai/extraction/jobs/${job.id}/confirm`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      patient: { firstName: 'E2ETher', lastName: 'Sintetico', dateOfBirth: '1955-09-09' },
+    }),
+  });
+  assert.equal(unreviewed.status, 409);
+  assert.equal((await unreviewed.json()).code, 'draft_required');
+  assert.equal(
+    (await prisma.importJob.findUniqueOrThrow({ where: { id: job.id } })).createdPatientId,
+    null,
+  );
+
   // 2. Seed the intake draft from the job -> parser turns therapyText into structured terapiaImport.
   let res = await af(`${base}/intake/drafts/from-import`, {
     method: 'POST',

@@ -413,7 +413,7 @@ ${JSON.stringify(interpretation)}`,
             2,
             async ({ row, index }) => {
               const original = String(row.originalText ?? '');
-              const name = writtenDrugName(original);
+              const name = String(row.farmacoNome ?? '').trim() || writtenDrugName(original);
               if (!name || (row.doseMode === 'glucose_scale' && !row.farmacoNome))
                 return medicationReviewCandidate(
                   row,
@@ -426,7 +426,7 @@ ${JSON.stringify(interpretation)}`,
               );
               if (!catalog)
                 return medicationReviewCandidate(named, 'AIFA: catalogo non disponibile.');
-              const drug = exactProduct(original, catalog.esiti, catalog.pageInfo.hasMore);
+              const drug = exactProduct(original, catalog.esiti, catalog.pageInfo.hasMore, name);
               if (!drug)
                 return medicationReviewCandidate(
                   named,

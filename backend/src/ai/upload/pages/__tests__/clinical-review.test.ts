@@ -156,3 +156,40 @@ test('the discharge proposal retains all eight active pharmacy lines when verifi
   );
   assert.ok(rows.slice(1).every((row) => row.stato === 'da_verificare'));
 });
+
+test('recovery handles different section styles, tables and inline instructions without including history', () => {
+  const review = reconcileClinicalExcerpts([], [], 'verifier-test', true);
+  const text = [
+    '**Farmaci assunti prima del ricovero:**',
+    '- PRECEDENTE 10 MG 1 CPR ore 13:00',
+    '### Farmaci da assumere a domicilio',
+    '| Farmaco | Dosaggio | Quantità | Orari | Via |',
+    '|---|---|---|---|---|',
+    '| ALFA | 10 mg | 1 cpr | 08:00 | OS |',
+    'Terapia alla dimissione: —BETA 20 MG 1 CPS ore 21:00',
+    'Farmaci sospesi alla dimissione:',
+    'DELTA 5 MG 1 CPR ore 09:00',
+    'ALLERGIE:',
+    'GAMMA 40 MG 1 CPR al bisogno',
+  ].join('\n');
+  const recovered = reviewedTherapyRows(review, text);
+  assert.deepEqual(
+    recovered.map(({ farmacoNome, orari }) => [farmacoNome, orari]),
+    [
+      ['ALFA', ['08:00']],
+      ['BETA', ['21:00']],
+    ],
+  );
+  assert.ok(recovered.every((row) => row.stato === 'da_verificare'));
+});
+
+test('one detected dose does not stand in for another dose with the same prefix', () => {
+  const known = { category: 'active' as const, page: 1, quote: 'ALFA 100 MG 1 CPR ore 08:00' };
+  const reviewed = reconcileClinicalExcerpts([known], [known], 'verifier-test', true);
+  const rows = reviewedTherapyRows(reviewed, 'Terapia attuale:\nALFA 10 MG 1 CPR ore 08:00');
+  assert.deepEqual(
+    rows.map((r) => r.dosaggio),
+    ['100 MG', '10 MG'],
+  );
+  assert.equal(rows[1].stato, 'da_verificare');
+});

@@ -1,6 +1,6 @@
 import {
   hasPrescriptionSignal,
-  isIntestazioneTerapia,
+  therapyTextForProposal,
   parseTherapyLine,
 } from '../../../intake/parse-discharge-therapy.js';
 import { therapySourceInventory } from '../../../intake/therapy-source-inventory.js';
@@ -257,25 +257,26 @@ export function reviewedTherapyRows(review: ClinicalReview, therapyText = ''): J
   }
   // The verifier can omit a literal prescription. Recover only explicitly labelled current
   // sections, with operator review still required and with home excerpts taking priority.
-  const currentLines: string[] = [];
-  let activeSection = false;
-  for (const line of therapyText.split('\n')) {
-    if (isIntestazioneTerapia(line) || /^\s*#{1,6}\s+/.test(line)) {
-      activeSection =
-        /^(?:#{1,6}\s*|\*\*)*terapia\s+(?:in corso|in atto|(?:consigliata|(?:alla|di) dimissione))\s*(?:[:*]+\s*)?$/i.test(
-          line.trim(),
-        );
-    } else if (activeSection) currentLines.push(line);
-  }
-  const normalizeRow = (text: string) => normalize(text.trim().replace(/^[-–•*]+\s+/, ''));
+  const currentLines = therapyTextForProposal(therapyText);
+  const normalizeRow = (text: string) =>
+    normalize(text.trim().replace(/^(?:[-–—•*]+|\d+[.)])\s*/, '')).toLowerCase();
   const historical = review.excerpts.filter((item) => item.category === 'home');
-  for (const row of therapySourceInventory(currentLines.join('\n'), [])) {
+  for (const row of therapySourceInventory(currentLines, [])) {
     const source = normalizeRow(String(row.originalText ?? ''));
     if (
       !row.farmacoNome ||
       !hasPrescriptionSignal(source) ||
-      historical.some((item) => normalize(item.quote).includes(source)) ||
-      rows.some((saved) => normalizeRow(String(saved.originalText ?? '')).includes(source))
+      historical.some((item) =>
+        item.quote.split('\n').some((line) => normalizeRow(line) === source),
+      ) ||
+      rows.some((saved) => {
+        const original = String(saved.originalText ?? '');
+        return (
+          normalizeRow(original) === source ||
+          (saved.doseMode === 'glucose_scale' &&
+            original.split('\n').some((line) => normalizeRow(line) === source))
+        );
+      })
     )
       continue;
     rows.push({ ...row, stato: 'da_verificare' });
