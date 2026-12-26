@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import app from '../backend/src/app.js';
+import { therapyTextForProposal } from '../backend/src/intake/parse-discharge-therapy.js';
+import { controlChar } from '../backend/src/lib/codice-fiscale.js';
 import { prisma } from '../backend/src/lib/prisma.js';
 import { createTestOperator } from '../backend/src/test-support/operator-fixture.js';
 
@@ -70,6 +72,123 @@ const narrative = {
 const patientIds = [],
   jobIds = [],
   draftIds = [];
+async function readChartTherapies(patientId) {
+  const response = await af(`${base}/patients/${patientId}/therapies/page`);
+  assert.equal(response.status, 200, 'the chart can reload the therapies');
+  return (await response.json()).items;
+}
+
+function scheduleDetails(therapy) {
+  return therapy.schedules.map(
+    ({ time, quantityNumerator, quantityDenominator, administrationUnit }) => [
+      time,
+      quantityNumerator,
+      quantityDenominator,
+      administrationUnit,
+    ],
+  );
+}
+
+async function verifyTableAndInlineLetter() {
+  const letter = [
+    'Terapia domiciliare:',
+    'RAMIPRIL 5 MG 1 CPR ore 13:00',
+    '### Farmaci da assumere a domicilio',
+    '| Farmaco | Dosaggio | Quantità | Orari | Via |',
+    '|---|---|---|---|---|',
+    '| COSOPT | 2%+0,5% | 1 goccia | 21:00 | OC |',
+    'Terapia alla dimissione: —LAEVOLAC 180 ML 2 misurini ore 14:00',
+    'ALLERGIE:',
+    'Nessuna allergia riferita',
+  ].join('\n');
+  const job = await prisma.importJob.create({
+    data: {
+      maxFiles: 5,
+      maxTotalBytes: 10 * 1024 * 1024,
+      expiresAt: new Date(Date.now() + 864e5),
+      status: 'review_ready',
+      createdById: OP['X-Operator-Id'],
+      resultData: { _narrative: { ...narrative, therapyText: therapyTextForProposal(letter) } },
+    },
+  });
+  jobIds.push(job.id);
+  const post = (path, body, method = 'POST') =>
+    af(`${base}${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  const result = await post('/intake/drafts/from-import', { importJobId: job.id });
+  assert.equal(result.status, 201);
+  const draft = await result.json();
+  draftIds.push(draft.id);
+  const rows = draft.data.terapiaImport;
+  assert.deepEqual(
+    rows.map((row) => [row.farmacoNome, row.dosaggio, row.quantita, row.orari]),
+    [
+      ['COSOPT', '2%+0,5%', '1 goccia', ['21:00']],
+      ['LAEVOLAC', '', '2 misurini', ['14:00']],
+    ],
+  );
+  assert.match(rows[1].note, /Confezione: 180 ML/i);
+
+  const therapies = rows.map((row, index) => ({
+    intakeSource: { type: 'import', index },
+    farmacoNome: row.farmacoNome,
+    dosaggio: row.dosaggio,
+    dataInizio: row.dataInizio,
+    viaSomministrazione: index === 0 ? 'oftalmica' : 'orale',
+    tipo: 'periodica',
+    stato: 'attiva',
+    allowedFractions: '1',
+    schedules: row.orari.map((time) => ({
+      time,
+      quantityNumerator: index + 1,
+      quantityDenominator: 1,
+      administrationUnit: index === 0 ? 'goccia' : 'misurino',
+    })),
+    note: row.note,
+  }));
+  const saved = await post(
+    `/intake/drafts/${draft.id}`,
+    {
+      terapiaImport: rows.map((row, index) => ({
+        ...row,
+        stato: 'ok',
+        reviewedTherapy: therapies[index],
+      })),
+    },
+    'PATCH',
+  );
+  assert.equal(saved.status, 200);
+  const fiscalPrefix = 'SNTTBL56P09H501';
+  const confirmed = await post(`/intake/drafts/${draft.id}/confirm`, {
+    patient: {
+      firstName: 'E2ETabella',
+      lastName: 'Sintetico',
+      dateOfBirth: '1956-09-09',
+      sex: 'M',
+      codiceFiscale: fiscalPrefix + controlChar(fiscalPrefix),
+    },
+    cartella: { statoRicovero: 'ricoverato' },
+    therapies,
+  });
+  const body = await confirmed.json();
+  assert.equal(confirmed.status, 201, body.error);
+  const patientId = body.patient?.id ?? body.patientId;
+  assert.ok(patientId);
+  patientIds.push(patientId);
+  const chart = await readChartTherapies(patientId);
+  assert.deepEqual(chart.map((item) => item.farmacoNome).sort(), ['COSOPT', 'LAEVOLAC']);
+  assert.deepEqual(scheduleDetails(chart.find((item) => item.farmacoNome === 'COSOPT')), [
+    ['21:00', 1, 1, 'goccia'],
+  ]);
+  assert.deepEqual(scheduleDetails(chart.find((item) => item.farmacoNome === 'LAEVOLAC')), [
+    ['14:00', 2, 1, 'misurino'],
+  ]);
+  console.log('therapy-import-api: OK — table and inline discharge therapies reloaded from chart');
+}
+
 let failed = false;
 try {
   // #294: local re-runs against a persistent DB — free the unique CF first.
@@ -299,6 +418,13 @@ try {
     persisted.some((t) => t.farmacoNome === 'KEPPRA'),
     'KEPPRA persisted',
   );
+  const chart = await readChartTherapies(patientId);
+  assert.deepEqual(scheduleDetails(chart.find((item) => item.farmacoNome === 'KEPPRA')), [
+    ['08:00', 1, 1, 'compressa'],
+    ['20:00', 1, 1, 'compressa'],
+  ]);
+  assert.deepEqual(scheduleDetails(chart.find((item) => item.farmacoNome === 'PARACETAMOLO')), []);
+  if (!retainFixture) await verifyTableAndInlineLetter();
   if (reportFile)
     writeFileSync(
       reportFile,
