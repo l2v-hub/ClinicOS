@@ -1,4 +1,4 @@
-import { reviewedTherapyRows } from './clinical-review.js';
+import { reviewedGroupTherapyRows } from './clinical-review.js';
 import type { DischargeNarrativeDraft } from '../../sections/narrative.js';
 import {
   exactStructuredVariant,
@@ -132,7 +132,7 @@ export function pageTherapyRows(result: Json): Json[] {
       c.candidates.some((candidate) => candidate.sources.some((s) => s.groupId === group.groupId)),
     );
     const reviewed = group.clinicalReview
-      ? reviewedTherapyRows(group.clinicalReview, group._narrative.therapyText)
+      ? reviewedGroupTherapyRows(group, group.clinicalReview)
       : null;
     const inventory = group.medicationRows
       ? [

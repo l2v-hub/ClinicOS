@@ -32,7 +32,12 @@ export function extractionConfig() {
   const clinicalReview = process.env.AI_INTAKE_CLINICAL_REVIEW === 'true';
   const medicationGate = clinicalReview && process.env.AI_INTAKE_AIFA_GATE === 'true';
   const reviewConfig = clinicalReview
-    ? [CLINICAL_REVIEW_VERSION, clinicalInstructions, clinicalExcerptSchema]
+    ? [
+        CLINICAL_REVIEW_VERSION,
+        clinicalInstructions,
+        clinicalExcerptSchema,
+        'therapy-ocr-recovery-v1',
+      ]
     : [];
   return {
     cfg,

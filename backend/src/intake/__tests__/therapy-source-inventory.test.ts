@@ -7,6 +7,7 @@ import {
 } from '../therapy-source-inventory.js';
 import { narrativeFromRawText } from '../../ai/sections/narrative.js';
 import { hash, type Json } from '../../ai/upload/pages/model.js';
+import { reconcileClinicalExcerpts } from '../../ai/upload/pages/clinical-review.js';
 import { pageTherapyRows, refreshedPageData } from '../../ai/upload/pages/draft-source.js';
 import { deferredTherapies, validateDraftTherapySelection } from '../therapy-selection.js';
 
@@ -191,6 +192,37 @@ test('identical groups aggregate provenance and reordering cannot manufacture pr
   );
   const saved = { terapiaImport: rows, _importSource: { groupHashes: { g1: 'h1', g2: 'h2' } } };
   assert.deepEqual(refreshedPageData(saved, reversed)._importProposals, []);
+});
+
+test('page draft recovers a prescription missed by both models and cites the original page', () => {
+  const historical = 'BETA 25 MG 1 CPR ore 13:00';
+  const active = 'ALFA 5 MG 1 CPR ore 08:00';
+  const missed = '| GAMMA | 10 mg | 2 cpr | 21:00 | OS |';
+  const first = `Terapia domiciliare:\n${historical}\nTerapia alla dimissione:\n${active}`;
+  const second = [
+    '| Farmaco | Dosaggio | Quantità | Orari | Via |',
+    '|---|---|---|---|---|',
+    missed,
+    'Farmaci sospesi alla dimissione:',
+    'DELTA 5 MG 1 CPR ore 09:00',
+  ].join('\n');
+  const review = result([], '');
+  const known = { category: 'active' as const, page: 1, quote: active };
+  Object.assign((review._groups as Json[])[0], {
+    rawText: `${first}\n\n${second}`,
+    pageOffsets: [0, first.length + 2],
+    clinicalReview: reconcileClinicalExcerpts([known], [known], 'verifier-test', true),
+  });
+
+  const rows = pageTherapyRows(review);
+  assert.deepEqual(
+    rows.map((row) => row.farmacoNome),
+    ['ALFA', 'GAMMA'],
+  );
+  assert.deepEqual(rows[1].clinicalEvidence, [{ category: 'uncertain', page: 2, quote: missed }]);
+  assert.equal(rows[1].quantita, '2 cpr');
+  assert.deepEqual(rows[1].orari, ['21:00']);
+  assert.equal(rows[1].stato, 'da_verificare');
 });
 
 test('a selected conflict from the same group authorizes only its exact extracted variant', () => {
