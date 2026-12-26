@@ -44,6 +44,7 @@ const DERIVED = {
   'ai.read.get_patient_appointments': 'appointments.list',
   'ai.read.search_clinical_sections': 'narrative.list',
   'ai.read.search_documents': 'documents.list',
+  'ai.read.get_patient_lab_results': 'documents.list',
   'ai.read.search_patients': 'patients.search',
   'ai.read.search_across_patients': 'patients.search',
   'ai.read.correlate_structured_data': 'clinical_record.get',

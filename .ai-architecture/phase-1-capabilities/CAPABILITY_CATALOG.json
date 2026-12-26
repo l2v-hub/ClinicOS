@@ -190,7 +190,7 @@
       "domain": "administration",
       "type": "read",
       "feature_ui": "frontend/src/lib/therapySlotPage.ts",
-      "entry_point": "GET /therapy-slots/page (backend/src/routes/therapy.ts:49)",
+      "entry_point": "GET /therapy-slots/page, GET /therapy-slots/incomplete (backend/src/routes/therapy.ts)",
       "services": [
         "backend/src/therapies/therapy-slots.ts#buildTherapySlotPage",
         "backend/src/therapies/slot-page-query.ts#parseTherapySlotPageQuery",
@@ -1385,6 +1385,43 @@
       "notes": "Servizio invocato su DB dal test esistente."
     },
     {
+      "capability_id": "ai.read.get_patient_lab_results",
+      "name": "Agnos read tool — get_patient_lab_results",
+      "description": "Legge gli esiti di laboratorio confermati per un paziente e li collega ai referti originali.",
+      "domain": "ai_read",
+      "type": "read",
+      "feature_ui": "Agnos (via assistant.query / agnos.plan_command)",
+      "entry_point": "ai/assistant/service.ts dispatch('get_patient_lab_results') ← POST /ai/assistant/query",
+      "services": ["backend/src/ai/gateway/services.ts#getPatientLabResults"],
+      "input": "patientId, analyte?",
+      "output": "SourcedResult {data, sourceRefs, truncated}",
+      "validations": [
+        "backend/src/ai/gateway/context.ts#assertTenant/assertPatientAllowed",
+        "backend/src/ai/assistant/read-tools.ts#isReadTool"
+      ],
+      "side_effects": ["AiAuditEvent (gatewayAudit)"],
+      "dependencies": ["prisma"],
+      "sensitivity": "high",
+      "risk": "Scope paziente tramite permittedPatientIds (ownership) nel gateway, non tramite requirePatientScope.",
+      "agno_integration": "Agnos read tool get_patient_lab_results (esiti confermati, sola lettura)",
+      "tool_candidate": null,
+      "files": ["backend/src/ai/gateway/services.ts", "backend/src/ai/assistant/read-tools.ts"],
+      "technical_state": "READY",
+      "rationale": "Implementazione esistente nel gateway; raggiungibile solo tramite il dispatcher di assistantQuery (esposto come assistant.query).",
+      "exposure": "AGNOS_INTERNAL",
+      "invocability": "TESTED",
+      "legacy_roles": [],
+      "patient_scoped": true,
+      "idempotency": "natural",
+      "test": {
+        "file": "e2e/lab-report-api.mjs",
+        "cases": ["conferma esplicita, rilettura in cartella e fonte Milo con scope paziente"],
+        "result": "pass",
+        "gui_parity": true
+      },
+      "notes": "Servizio invocato su DB dal test esistente."
+    },
+    {
       "capability_id": "ai.read.search_patients",
       "name": "Agnos read tool — search_patients",
       "description": "Tool di sola lettura del gateway Agnos (READ_TOOLS, backend/src/ai/assistant/read-tools.ts); args: query.",
@@ -2479,7 +2516,7 @@
       "domain": "clinical_record",
       "type": "write",
       "feature_ui": "frontend/src/App.tsx:2464",
-      "entry_point": "PUT /patients/:id/cartella (backend/src/routes/patients.ts:1238)",
+      "entry_point": "PUT /patients/:id/cartella, POST /patients/:patientId/documents/:documentId/lab-report/confirm (routes/patients.ts, routes/patient-documents.ts)",
       "services": ["backend/src/patients/cartella-update.ts#saveCartella"],
       "input": "patientId + body {data: object}",
       "output": "{patientId, data}",
@@ -3228,7 +3265,7 @@
       "description": "Pagina keyset di metadati documenti (mai i byte), filtro sourceFileName.",
       "type": "read",
       "feature_ui": "frontend/src/lib/patientDocumentsPage.ts, ImportedDocumentsList.tsx",
-      "entry_point": "GET /patients/:patientId/documents (backend/src/routes/patient-documents.ts:248)",
+      "entry_point": "GET /patients/:patientId/documents, GET /patients/:patientId/lab-reports (backend/src/routes/patient-documents.ts)",
       "services": [
         "backend/src/ai/upload/patient-document-list-query.ts#parsePatientDocumentListQuery",
         "backend/src/ai/upload/patient-documents.ts#listPatientDocuments"
@@ -3325,7 +3362,7 @@
       "description": "Allega foto/scansione/PDF (≤15 MB, MIME allowlist + verifica dei byte) alla cartella del paziente.",
       "type": "write",
       "feature_ui": "frontend/src/lib/patientDocumentArchiveIO.ts",
-      "entry_point": "POST /patients/:patientId/documents (multipart, backend/src/routes/patient-documents.ts:162)",
+      "entry_point": "POST /patients/:patientId/documents, POST /patients/:patientId/documents/:documentId/lab-report/extract (backend/src/routes/patient-documents.ts)",
       "services": [
         "backend/src/routes/patient-documents.ts#MAX_UPLOAD_BYTES",
         "backend/src/routes/patient-documents.ts#ALLOWED_MIME",
