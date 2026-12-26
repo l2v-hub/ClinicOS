@@ -4,6 +4,8 @@ import {
   parseTherapyLine,
 } from '../../../intake/parse-discharge-therapy.js';
 import { therapySourceInventory } from '../../../intake/therapy-source-inventory.js';
+import { splitPages } from '../../sections/page-furniture.js';
+import type { GroupResult } from './results.js';
 import { ImportSessionError, hash, object, type Json } from './model.js';
 
 export const CLINICAL_REVIEW_VERSION = 1;
@@ -182,7 +184,11 @@ export function reconcileClinicalExcerpts(
 }
 
 /** Source excerpts remain available even when a dose table cannot yet become a prescription. */
-export function reviewedTherapyRows(review: ClinicalReview, therapyText = ''): Json[] {
+export function reviewedTherapyRows(
+  review: ClinicalReview,
+  therapyText = '',
+  ocr?: { text: string; pages: string[] },
+): Json[] {
   const ordinary = review.excerpts.filter(
     (item) => item.category === 'active' || item.category === 'uncertain',
   );
@@ -257,12 +263,16 @@ export function reviewedTherapyRows(review: ClinicalReview, therapyText = ''): J
   }
   // The verifier can omit a literal prescription. Recover only explicitly labelled current
   // sections, with operator review still required and with home excerpts taking priority.
-  const currentLines = therapyTextForProposal(therapyText);
+  const sourceRows = [ocr?.text, therapyText].flatMap((text) =>
+    text ? therapySourceInventory(therapyTextForProposal(text), []) : [],
+  );
+  const pages = ocr?.pages.map(normalize) ?? [];
   const normalizeRow = (text: string) =>
     normalize(text.trim().replace(/^(?:[-–—•*]+|\d+[.)])\s*/, '')).toLowerCase();
   const historical = review.excerpts.filter((item) => item.category === 'home');
-  for (const row of therapySourceInventory(currentLines, [])) {
-    const source = normalizeRow(String(row.originalText ?? ''));
+  for (const row of sourceRows) {
+    const quote = String(row.originalText ?? '');
+    const source = normalizeRow(quote);
     if (
       !row.farmacoNome ||
       !hasPrescriptionSignal(source) ||
@@ -279,7 +289,23 @@ export function reviewedTherapyRows(review: ClinicalReview, therapyText = ''): J
       })
     )
       continue;
-    rows.push({ ...row, stato: 'da_verificare' });
+    const exact = ` ${normalize(quote)} `;
+    const evidence = pages.flatMap<ClinicalExcerpt>((page, index) =>
+      ` ${page} `.includes(exact) ? [{ category: 'uncertain', page: index + 1, quote }] : [],
+    );
+    rows.push({
+      ...row,
+      stato: 'da_verificare',
+      ...(evidence.length === 1 ? { clinicalEvidence: evidence } : {}),
+    });
   }
   return rows;
+}
+
+/** Keep the source recovery identical when preparing the AIFA check or opening a saved draft. */
+export function reviewedGroupTherapyRows(group: GroupResult, review: ClinicalReview): Json[] {
+  return reviewedTherapyRows(review, group._narrative.therapyText, {
+    text: group.cleanedRawText || group.rawText || '',
+    pages: splitPages(group.rawText || '', group.pageOffsets),
+  });
 }

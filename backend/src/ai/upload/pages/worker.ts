@@ -15,7 +15,7 @@ import {
   numberedPages,
   readClinicalExcerpts,
   reconcileClinicalExcerpts,
-  reviewedTherapyRows,
+  reviewedGroupTherapyRows,
   type ClinicalExcerpt,
 } from './clinical-review.js';
 import { randomUUID } from 'node:crypto';
@@ -406,7 +406,7 @@ ${JSON.stringify(interpretation)}`,
           const reconciled = applyClinicalReview(group, review);
           if (!cfg.medicationGate) return reconciled;
           const rows = await mapLimit(
-            reviewedTherapyRows(review, group._narrative.therapyText).map((row, index) => ({
+            reviewedGroupTherapyRows(group, review).map((row, index) => ({
               row,
               index,
             })),
