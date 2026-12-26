@@ -161,6 +161,7 @@ test('real archived PO15 MNA v1 ready retry invokes no renderer and preserves ev
   );
   assert.deepEqual(JSON.parse(JSON.stringify(before.document)), {
     ...document,
+    labReport: null,
     createdAt: new Date(document.createdAt).toISOString(),
     dataBase64: bytes.toString('base64'),
   });

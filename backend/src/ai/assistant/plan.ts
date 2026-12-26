@@ -22,6 +22,7 @@ export type AssistantIntent =
   | 'refuse_clinical'
   | 'data_query'
   // Milo fase 1
+  | 'lab_results'
   | 'parameters_overview'
   | 'clinical_score'
   | 'diary'
@@ -74,6 +75,21 @@ const CLINICAL_REFUSAL = [
   // ipotetico clinico («cosa succede se sospendo il farmaco?»): è una previsione, non una lettura.
   /cosa (succede|succederebbe|accade|accadrebbe) se\b/,
 ];
+
+const LAB_ANALYTE =
+  /\b(emoglobina glicata|emoglobina|creatinina|colesterolo|trigliceridi|ematocrito|piastrine|leucociti|ferritina|sodio|potassio|transaminasi)\b/;
+export function isLabResultsRequest(question: string): boolean {
+  const q = norm(question);
+  if (/^\s*(?:registra|modifica|inserisci|aggiorna|cancella|elimina|prescrivi)\b/.test(q))
+    return false;
+  if (
+    !/\b(?:andamento|trend|grafico|storico|risultati|esiti|valori|mostra|vedere|dimmi|ultim[oaie]|confronta|vanno|andate)\b/.test(
+      q,
+    )
+  )
+    return false;
+  return /\b(?:analisi|laboratorio|esami del sangue)\b/.test(q) || LAB_ANALYTE.test(q);
+}
 
 const SECTION_HINTS: Array<{ re: RegExp; key: string }> = [
   { re: /anamnes/, key: 'ANAMNESIS' },
@@ -330,6 +346,15 @@ export function planQuery(question: string, ctx: PlanContext = {}): QueryPlan {
       return base('diary', [
         { tool: 'get_patient_diary', args: { patientId: pid, days: periodDays(q) } },
       ]);
+    if (isLabResultsRequest(q)) {
+      const analyte = LAB_ANALYTE.exec(q)?.[1];
+      return base('lab_results', [
+        {
+          tool: 'get_patient_lab_results',
+          args: { patientId: pid, ...(analyte ? { analyte } : {}) },
+        },
+      ]);
+    }
     // «Come va… cosa devo controllare»: parametri del periodo (con i punti da protocollo) e NEWS2.
     if (PATIENT_STATUS_WORDS.test(q)) {
       const days = periodDays(q);

@@ -1,4 +1,5 @@
 import { Router, type Response } from 'express';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { TemporaryPsExitError, readTemporaryPsExit } from '../patients/temporary-ps-exits.js';
 import { requireOperator, type AuthedRequest, type Operator } from '../ai/auth.js';
@@ -92,6 +93,62 @@ router.get('/page', async (req, res) => {
     }
     console.error('GET /therapy-slots/page error:', error);
     res.status(500).json({ error: 'Errore nel recupero della pagina terapie' });
+  }
+});
+
+// Prescriptions with a missing or invalid explicit schedule stay out of administration actions.
+router.get('/incomplete', async (request, res) => {
+  const req = request as AuthedRequest;
+  try {
+    const date = parseIsoCalendarDate(String(req.query.date ?? ''), 'date');
+    const cursor = req.query.cursor;
+    if (
+      cursor !== undefined &&
+      (typeof cursor !== 'string' || !/^[a-z0-9_-]{1,128}$/i.test(cursor))
+    ) {
+      res.status(400).json({ error: 'Paginazione non valida.' });
+      return;
+    }
+    const weekday = new Date(`${date}T00:00:00Z`).getUTCDay() || 7;
+    const access = patientAccess(req);
+    const rows = await prisma.$queryRaw<
+      Array<{ id: string; patientId: string; patientName: string; drugName: string; count: number }>
+    >(Prisma.sql`
+      WITH incomplete AS (
+        SELECT pt.id, pt."patientId", trim(p."lastName" || ' ' || p."firstName") AS "patientName",
+          pt."farmacoNome" AS "drugName", count(*) OVER()::int AS count
+        FROM "PatientTherapy" pt
+        JOIN "Patient" p ON p.id = pt."patientId"
+        WHERE pt.stato = 'attiva' AND pt.tipo = 'periodica'
+          AND pt."dataInizio" <= ${date} AND (pt."dataFine" IS NULL OR pt."dataFine" >= ${date})
+          ${access.registeredById ? Prisma.sql`AND p."registeredById" = ${access.registeredById}` : Prisma.empty}
+          AND (pt."giorniSettimana" IS NULL OR btrim(pt."giorniSettimana") = ''
+            OR btrim(pt."giorniSettimana") !~ '^[1-7]([[:space:]]*,[[:space:]]*[1-7])*$'
+            OR ${String(weekday)} = ANY(regexp_split_to_array(btrim(pt."giorniSettimana"), '[[:space:]]*,[[:space:]]*')))
+          AND (
+            (COALESCE(btrim(pt."giorniSettimana"), '') <> ''
+              AND btrim(pt."giorniSettimana") !~ '^[1-7]([[:space:]]*,[[:space:]]*[1-7])*$')
+            OR EXISTS(SELECT 1 FROM "TherapySchedule" s WHERE s."therapyId" = pt.id AND s.time !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$')
+            OR (NOT EXISTS(SELECT 1 FROM "TherapySchedule" s WHERE s."therapyId" = pt.id)
+              AND (COALESCE(btrim(pt."orarioSpecifico"), '') = '' OR EXISTS(
+                SELECT 1 FROM regexp_split_to_table(pt."orarioSpecifico", ',') AS clock
+                WHERE btrim(clock) !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$')))
+          )
+      )
+      SELECT * FROM incomplete WHERE id > ${cursor ?? ''} ORDER BY id LIMIT 26
+    `);
+    const items = rows.slice(0, 25);
+    res.json({
+      items,
+      total: rows[0]?.count ?? 0,
+      nextCursor: rows.length > 25 ? items.at(-1)?.id : null,
+    });
+  } catch (error) {
+    if (error instanceof AppointmentListInputError) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
+    res.status(500).json({ error: 'Impossibile controllare le programmazioni.' });
   }
 });
 

@@ -4,6 +4,7 @@
 
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
+import { object } from '../upload/pages/model.js';
 import { assessmentAccessForAi, assessmentDocumentSql } from '../../assessments/document-access.js';
 import {
   NARRATIVE_SECTION_KEYS,
@@ -1245,6 +1246,65 @@ export async function searchClinicalSections(
     nowIso(),
   );
   return out;
+}
+
+export async function getPatientLabResults(
+  patientId: string,
+  analyte: unknown,
+  ctx: UserContext,
+): Promise<SourcedResult<unknown[]> & { truncated: boolean }> {
+  assertTenant(ctx);
+  if (!patientId) throw new GatewayError('bad_request', 'Seleziona un paziente.');
+  assertPatientAllowed(ctx, patientId);
+  const filter = typeof analyte === 'string' ? normalizeSearchText(analyte.slice(0, 100)) : '';
+  const documents = await prisma.patientDocument.findMany({
+    where: {
+      patientId,
+      documentType: 'esame',
+      labReport: { path: ['status'], equals: 'confirmed' },
+    },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: 41,
+    select: { id: true, originalName: true, labReport: true },
+  });
+  const result = documents
+    .slice(0, 40)
+    .flatMap((doc) => {
+      const report = object(doc.labReport);
+      if (!Array.isArray(report.rows) || typeof report.date !== 'string') return [];
+      return report.rows
+        .map(object)
+        .filter(
+          (row) =>
+            typeof row.name === 'string' &&
+            (!filter || normalizeSearchText(row.name).includes(filter)),
+        )
+        .map((row) => ({
+          date: String(report.date),
+          name: row.name,
+          value: row.value,
+          unit: row.unit,
+          reference: row.reference,
+          report: doc.originalName,
+          documentId: doc.id,
+        }));
+    })
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const data = result.slice(0, 50);
+  const sourceRefs = [
+    ...new Map(
+      data.map((row) => [row.documentId, documentSource(patientId, row.documentId, row.report)]),
+    ).values(),
+  ];
+  gatewayAudit(
+    ctx,
+    'get_patient_lab_results',
+    [patientId],
+    data.length,
+    data.length ? 'ok' : 'empty',
+    nowIso(),
+  );
+  return { data, sourceRefs, truncated: documents.length > 40 || result.length > 50 };
 }
 
 export async function searchDocuments(

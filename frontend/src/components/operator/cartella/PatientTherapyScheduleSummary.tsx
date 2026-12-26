@@ -42,35 +42,32 @@ export function PatientTherapyScheduleSummary({
               programmazione da completare
             </strong>
           </p>
-          <p>Gli orari mancanti o non validi non generano dosi nel calendario.</p>
+          <p>Le prescrizioni qui sotto richiedono una verifica prima di comparire negli slot.</p>
           {!onEdit && (
             <p>Per completare o verificare la programmazione, contatta il medico prescrittore.</p>
           )}
-          <details>
-            <summary>Vedi terapie da programmare ({incomplete.length})</summary>
-            <ul>
-              {incomplete.map((item) => (
-                <li key={item.therapyId}>
-                  <strong>{item.drugName}</strong>
-                  <span>
-                    {item.dose} · {item.route}
-                    {item.prescriber ? ` · Prescr. ${item.prescriber}` : ''}
-                  </span>
-                  <p>{item.reason}</p>
-                  {onEdit && (
-                    <button
-                      type="button"
-                      className="ds-btn ds-btn--secondary"
-                      aria-label={`Completa programmazione di ${item.drugName}`}
-                      onClick={() => onEdit(item.therapyId)}
-                    >
-                      Completa programmazione
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </details>
+          <ul>
+            {incomplete.map((item) => (
+              <li key={item.therapyId}>
+                <strong>{item.drugName}</strong>
+                <span>
+                  {item.dose} · {item.route}
+                  {item.prescriber ? ` · Prescr. ${item.prescriber}` : ''}
+                </span>
+                <p>{item.reason}</p>
+                {onEdit && (
+                  <button
+                    type="button"
+                    className="ds-btn ds-btn--secondary"
+                    aria-label={`Completa programmazione di ${item.drugName}`}
+                    onClick={() => onEdit(item.therapyId)}
+                  >
+                    Completa programmazione
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
         </section>
       )}
     </div>

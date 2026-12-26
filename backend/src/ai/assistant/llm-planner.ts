@@ -45,6 +45,7 @@ const PATIENT_SCOPED = new Set([
   'get_patient_timeline',
   'get_patient_appointments',
   'search_clinical_sections',
+  'get_patient_lab_results',
   'get_patient_parameters',
   'get_patient_news2',
   'get_patient_diary',

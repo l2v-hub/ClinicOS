@@ -46,6 +46,7 @@ const CLINICAL_ONLY: ReadonlySet<AssistantIntent> = new Set([
   'document_search',
   'correlate',
   // Milo fase 1
+  'lab_results',
   'parameters_overview',
   'clinical_score',
   'diary',

@@ -88,6 +88,7 @@ import {
   type TabId,
 } from './tabGroups';
 import { useCan } from '../../lib/capabilities';
+import { AnalisiTab } from './cartella/AnalisiTab';
 import {
   AnamnesisEditor,
   AssessmentWorkspace,
@@ -2671,6 +2672,17 @@ export function PatientDetail({
             }
           />
         )}
+        {current === 'analisi' && (
+          <AnalisiTab
+            patientId={paziente.id}
+            operatorId={operatoreId}
+            operatorRole={operatoreRole}
+            onOpenDocument={(documentId) => {
+              setArchiveFocus({ patientId: paziente.id, documentId });
+              switchTab('documenti');
+            }}
+          />
+        )}
         {current === 'documenti' && (
           <DocumentiTab
             cartella={cartella}
@@ -2690,6 +2702,7 @@ export function PatientDetail({
             expectedAssessmentType={
               archiveFocus?.patientId === paziente.id ? archiveFocus.assessment?.type : undefined
             }
+            onOpenLabResults={() => switchTab('analisi')}
             onOpenAssessment={(assessment) => {
               setAssessmentFocus({ patientId: paziente.id, assessment });
               switchTab(assessmentPatientTab(assessment.type));

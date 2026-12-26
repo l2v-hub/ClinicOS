@@ -186,8 +186,15 @@ export function TerapiaFarmacologicaTab({
   const automaticDates = useRef<{ patientId: string; fields: AutomaticTherapyDates } | null>(null);
   useEffect(() => {
     const pending = automaticDates.current;
-    if (!pending || pending.patientId !== paziente.id || !showForm || editId || createSlot ||
-      !therapyAdmissionCalendarDate(admissionDate)) return;
+    if (
+      !pending ||
+      pending.patientId !== paziente.id ||
+      !showForm ||
+      editId ||
+      createSlot ||
+      !therapyAdmissionCalendarDate(admissionDate)
+    )
+      return;
     automaticDates.current = null;
     setForm((current) => hydrateTherapyAdmissionDates(current, admissionDate, pending.fields));
   }, [admissionDate, paziente.id, showForm, editId, createSlot]);
@@ -995,7 +1002,7 @@ export function TerapiaFarmacologicaTab({
           disabled={saving}
           onClick={handleSave}
         >
-          {saving ? 'Salvataggio...' : editId ? 'Aggiorna' : 'Salva terapia'}
+          {saving ? 'Salvataggio...' : editId ? 'Conferma modifica' : 'Conferma prescrizione'}
         </button>
       </div>
     </div>
@@ -1009,6 +1016,17 @@ export function TerapiaFarmacologicaTab({
         title="Terapia Farmacologica"
         count={inventoryPatientId === paziente.id ? (therapySummary?.active ?? attive.length) : 0}
         countLabel="farmaci attivi"
+        actions={
+          canCreateTherapy && activeView !== 'nuova' && !showForm ? (
+            <button
+              type="button"
+              className="ds-btn ds-btn--primary"
+              onClick={() => showView('nuova')}
+            >
+              Aggiungi terapia
+            </button>
+          ) : undefined
+        }
       >
         {/* Navigazione prima di avvisi e controlli condizionali: cambiare vista non la sposta. */}
         <div className="tf-subtabs" style={{ marginTop: 'var(--clinical-submenu-gap, 16px)' }}>

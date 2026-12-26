@@ -3968,11 +3968,13 @@ export default function App({ clinicalWorkspace = false }: { clinicalWorkspace?:
                             key={therapyPageKey}
                             entry={therapyRoundsEntry}
                             calendarState={therapyCalendarReturn}
-                            onOpenPatient={(patientId, date, time) =>
+                            onOpenPatient={(patientId, date, time, therapyId) =>
                               void openPatientAt({
                                 patientId,
                                 tab: 'terapia-farmacologica',
-                                therapy: { subView: 'calendario', date, fascia: time },
+                                therapy: therapyId
+                                  ? { subView: 'attivi', therapyId }
+                                  : { subView: 'calendario', date, fascia: time },
                               })
                             }
                             date={therapyDate}

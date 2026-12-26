@@ -139,6 +139,8 @@ jobs:
         run: node node_modules/tsx/dist/cli.mjs e2e/async-smoke.mjs
       - name: Therapy import E2E (#156, parser -> seed terapiaImport -> confirm -> PatientTherapy)
         run: node node_modules/tsx/dist/cli.mjs e2e/therapy-import-api.mjs
+      - name: Laboratory report E2E (extract, confirm, chart and Milo)
+        run: node node_modules/tsx/dist/cli.mjs e2e/lab-report-api.mjs
 
   browser-e2e:
     runs-on: ubuntu-latest
