@@ -21,6 +21,7 @@ export type TabId =
   | 'parametri'
   | 'consegne'
   | 'presa-in-carico'
+  | 'analisi'
   | 'documenti'
   | 'diario'
   | 'sezioni-narrative'
@@ -93,7 +94,10 @@ export const TAB_GROUPS: TabGroupDef[] = [
   {
     id: 'documenti',
     label: 'Documenti',
-    tabs: [{ id: 'documenti', label: 'Documenti' }],
+    tabs: [
+      { id: 'documenti', label: 'Documenti' },
+      { id: 'analisi', label: 'Analisi' },
+    ],
   },
   {
     id: 'dimissione',
@@ -141,6 +145,7 @@ export type ChartSection =
   | 'terapia'
   | 'parametri'
   | 'moduli'
+  | 'analisi'
   | 'documenti'
   | 'dimissione';
 
@@ -177,6 +182,7 @@ export const CHART_SECTIONS: ChartSectionDef[] = [
   { id: 'terapia', label: 'Terapia', tabs: ['terapia-farmacologica'] },
   { id: 'parametri', label: 'Parametri', tabs: ['parametri'] },
   { id: 'moduli', label: 'Moduli', tabs: MODULE_TABS },
+  { id: 'analisi', label: 'Analisi', tabs: ['analisi'] },
   { id: 'documenti', label: 'Documenti', tabs: ['documenti'] },
   { id: 'dimissione', label: 'Dimissione', tabs: ['dimissione'] },
 ];
@@ -186,6 +192,7 @@ export const CHART_SECTIONS: ChartSectionDef[] = [
 export const CHART_SECTION_CAPABILITY: Partial<Record<ChartSection, string>> = {
   terapia: 'therapy.list',
   documenti: 'documents.list',
+  analisi: 'documents.list',
 };
 
 export function chartSectionAllowed(section: ChartSection, can: (capability: string) => boolean) {

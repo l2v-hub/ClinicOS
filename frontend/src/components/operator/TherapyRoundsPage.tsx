@@ -1,3 +1,4 @@
+import { IncompleteTherapiesPanel } from './IncompleteTherapiesPanel';
 import { TherapyVerificationPanel } from '../shared/TherapyVerificationPanel';
 import { useEffect, useMemo, useState } from 'react';
 import type {
@@ -66,7 +67,7 @@ interface Props {
   /** Accesso diretto: ora / filtro / paziente iniziali (vedi TherapyRoundsEntry). */
   entry?: TherapyRoundsEntry;
   calendarState?: TherapyCalendarState;
-  onOpenPatient?: (patientId: string, date: string, time: string) => void;
+  onOpenPatient?: (patientId: string, date: string, time?: string, therapyId?: string) => void;
 }
 
 export function TherapyRoundsPage({
@@ -356,6 +357,18 @@ export function TherapyRoundsPage({
         </details>
       </div>
       {giro && ready && <TherapyVerificationPanel groups={slots} />}
+      {giro && ready && (
+        <IncompleteTherapiesPanel
+          key={date}
+          date={date}
+          openPatient={
+            onOpenPatient
+              ? (patientId, therapyId) => onOpenPatient(patientId, date, undefined, therapyId)
+              : undefined
+          }
+        />
+      )}
+
       {giro && showOrder && (
         <div id="giro-order">
           <RosterOrderControl />

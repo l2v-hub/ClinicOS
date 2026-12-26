@@ -36,6 +36,7 @@ interface Props {
   expectedAssessmentId?: string;
   expectedAssessmentType?: AssessmentType;
   onOpenAssessment?: (assessment: AssessmentTarget) => void;
+  onOpenLabResults?: () => void;
 }
 
 export function DocumentiTab(props: Props) {
@@ -58,6 +59,7 @@ function DocumentArchiveWorkspace({
   expectedAssessmentId,
   expectedAssessmentType,
   onOpenAssessment,
+  onOpenLabResults,
 }: Props) {
   const archive = useDocumentArchive(paziente.id, operatoreId, operatoreRole);
   const canUpload = useCan('documents.upload');
@@ -411,6 +413,8 @@ function DocumentArchiveWorkspace({
                       onEdit={openForm}
                       onRemove={setRemoving}
                       onOpenAssessment={onOpenAssessment}
+                      onOpenLabResults={onOpenLabResults}
+                      onOpenFolder={folder.category === 'tutti' ? selectFolder : undefined}
                     />
                   )}
                   {filtered.length > visible && (

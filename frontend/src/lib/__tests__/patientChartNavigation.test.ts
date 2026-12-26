@@ -87,7 +87,7 @@ test('demographic write preview opens the page that displays the field being cha
   }
 });
 
-test('HMI 1: 8 chart sections as in the prototype; every legacy tab opens the section that holds it', async () => {
+test('Each chart tab opens its section, including laboratory results', async () => {
   const { CHART_SECTIONS, chartSectionOf } = await import('../../components/operator/tabGroups');
   assert.deepEqual(
     CHART_SECTIONS.map((s) => s.label),
@@ -98,6 +98,7 @@ test('HMI 1: 8 chart sections as in the prototype; every legacy tab opens the se
       'Terapia',
       'Parametri',
       'Moduli',
+      'Analisi',
       'Documenti',
       'Dimissione',
     ],
@@ -119,6 +120,7 @@ test('HMI 1: 8 chart sections as in the prototype; every legacy tab opens the se
     braden: 'moduli',
     painad: 'moduli',
     postural_transfers: 'moduli',
+    analisi: 'analisi',
     documenti: 'documenti',
     dimissione: 'dimissione',
   };
@@ -137,8 +139,9 @@ test('Prompt 10 AT-13: le sezioni negate dalla policy non sono offerte al ruolo'
   const visible = CHART_SECTIONS.filter((s) => chartSectionAllowed(s.id, oss)).map((s) => s.id);
   assert.ok(!visible.includes('terapia'));
   assert.ok(!visible.includes('documenti'));
+  assert.ok(!visible.includes('analisi'));
   assert.ok(visible.includes('parametri'));
   assert.ok(visible.includes('clinica'));
   // Infermiere: tutte le sezioni.
-  assert.equal(CHART_SECTIONS.filter((s) => chartSectionAllowed(s.id, () => true)).length, 8);
+  assert.equal(CHART_SECTIONS.filter((s) => chartSectionAllowed(s.id, () => true)).length, 9);
 });

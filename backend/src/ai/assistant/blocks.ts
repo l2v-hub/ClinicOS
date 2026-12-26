@@ -335,6 +335,22 @@ export function blocksFromResults(
   for (const { tool, data } of results) {
     const rows = (Array.isArray(data) ? data : []).map(obj);
     switch (tool) {
+      case 'get_patient_lab_results': {
+        const results = table(
+          'Risultati di laboratorio',
+          [
+            ['date', 'Data'],
+            ['name', 'Esame'],
+            ['value', 'Esito'],
+            ['unit', 'Unità'],
+            ['reference', 'Riferimento'],
+            ['report', 'Referto'],
+          ],
+          rows.map((row) => ({ ...row, date: dayTime(row.date) })),
+        );
+        if (results) blocks.push(results);
+        break;
+      }
       case 'get_patient_parameters':
         if (rows[0])
           blocks.push(

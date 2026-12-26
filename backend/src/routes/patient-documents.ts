@@ -25,6 +25,12 @@ import {
   PatientDocumentListQueryError,
 } from '../ai/upload/patient-document-list-query.js';
 import { AssessmentError } from '../assessments/types.js';
+import {
+  confirmLabReport,
+  extractLabReport,
+  listLabDocuments,
+} from '../ai/upload/patient-lab-reports.js';
+import { ImportSessionError } from '../ai/upload/pages/model.js';
 import { requirePatientScope } from '../patients/access.js';
 
 const router = Router();
@@ -304,6 +310,65 @@ router.get(
       res.status(200).send(doc.buffer);
     } catch {
       res.status(500).json({ error: 'Errore nel recupero del documento' });
+    }
+  },
+);
+
+const sendLabError = (error: unknown, res: Response) => {
+  if (error instanceof ImportSessionError) {
+    res.status(error.status).json({ error: error.message, code: error.code });
+    return;
+  }
+  res.status(500).json({ error: 'Impossibile elaborare il referto. Riprova.' });
+};
+
+router.get('/:patientId/lab-reports', requirePatientDocumentAccess, async (req, res) => {
+  const cursor = req.query.cursor;
+  if (
+    cursor !== undefined &&
+    (typeof cursor !== 'string' || !/^[a-z0-9_-]{1,128}$/i.test(cursor))
+  ) {
+    res.status(400).json({ error: 'Paginazione non valida.' });
+    return;
+  }
+  try {
+    res.json(await listLabDocuments(String(req.params.patientId), cursor));
+  } catch (error) {
+    sendLabError(error, res);
+  }
+});
+
+router.post(
+  '/:patientId/documents/:documentId/lab-report/extract',
+  requirePatientDocumentAccess,
+  async (req, res) => {
+    try {
+      const report = await extractLabReport(
+        String(req.params.patientId),
+        String(req.params.documentId),
+      );
+      res.json({ report });
+    } catch (error) {
+      sendLabError(error, res);
+    }
+  },
+);
+
+router.post(
+  '/:patientId/documents/:documentId/lab-report/confirm',
+  requirePatientDocumentAccess,
+  async (request, res) => {
+    const req = request as AuthedRequest;
+    try {
+      const report = await confirmLabReport(
+        String(req.params.patientId),
+        String(req.params.documentId),
+        req.operator!.id,
+        req.body,
+      );
+      res.json({ report });
+    } catch (error) {
+      sendLabError(error, res);
     }
   },
 );

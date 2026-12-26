@@ -25,6 +25,7 @@ import { dayKey, type ConsegnaRow, type TherapyDueItem } from './facility-signal
 import { consegnaUrgencyActiveSql } from '../../lib/urgency.js';
 import {
   planQuery,
+  isLabResultsRequest,
   isPatientDirectoryRequest,
   asksPatientStatus,
   extractPatientName,
@@ -537,7 +538,14 @@ export async function assistantQuery(
   // clinico restano rifiutate PRIMA di qualunque lettura (stesso controllo del pianificatore). Se il
   // team non risponde, risponde male o cita fonti non sue, si prosegue con il percorso classico.
   const guard = planQuery(question, effectiveCtx);
-  if (!directory && cfg.teamEnabled && cfg.runtimeUrl && guard.intent !== 'refuse_clinical') {
+  const labRead = isLabResultsRequest(question);
+  if (
+    !directory &&
+    !labRead &&
+    cfg.teamEnabled &&
+    cfg.runtimeUrl &&
+    guard.intent !== 'refuse_clinical'
+  ) {
     const label = effectiveCtx.currentPatientId
       ? await patientLabel(effectiveCtx.currentPatientId, ctx)
       : undefined;
@@ -581,7 +589,7 @@ export async function assistantQuery(
   // (validato + fallback deterministico garantito); altrimenti percorso deterministico (default).
   let plan: QueryPlan;
   let mode: 'deterministic' | 'llm';
-  if (!directory && cfg.planEnabled && cfg.runtimeUrl) {
+  if (!directory && !labRead && cfg.planEnabled && cfg.runtimeUrl) {
     const r = await planQueryLLM(question, effectiveCtx, {
       callPlanRuntime: (req) => callPlanRuntime(req, cfg),
       roles: ctx.roles,
@@ -703,6 +711,25 @@ export async function assistantQuery(
           ...names.map((name) => `- ${name}`),
         ].join('\n')
       : 'Nessun paziente visibile per il tuo ruolo.';
+  } else if (plan.intent === 'lab_results') {
+    const latest = results.slice(0, 5) as Array<{
+      date: string;
+      name: string;
+      value: string;
+      unit: string;
+      documentId: string;
+    }>;
+    answerText = latest.length
+      ? [
+          'Esiti confermati in cartella, dal più recente:',
+          ...latest.map((row) => {
+            const source = cappedSources.findIndex((ref) => ref.documentId === row.documentId);
+            const date = row.date.split('-').reverse().join('/');
+            return `- ${date} · ${row.name} ${row.value}${row.unit ? ` ${row.unit}` : ''}${source >= 0 ? ` [${source + 1}]` : ''}`;
+          }),
+          ...(results.length > latest.length ? ['Altri esiti nella tabella.'] : []),
+        ].join('\n')
+      : 'Nessun esito di laboratorio confermato per questa richiesta.';
   } else if (cfg.composeEnabled && cfg.runtimeUrl && results.length > 0) {
     const c = await composeAnswer(question, localizeInstants(results), cappedSources, {
       callComposeRuntime: (req) => callComposeRuntime(req, cfg),
@@ -795,6 +822,8 @@ async function dispatch(
         truncated: data.some((match) => match.contentTruncated === true),
       };
     }
+    case 'get_patient_lab_results':
+      return await svc.getPatientLabResults(pid, args.analyte, ctx);
     case 'search_documents': {
       const r = await svc.searchDocuments(args as never, ctx);
       return r;
@@ -857,6 +886,7 @@ const PATIENT_TOOLS = new Set([
   'get_patient_timeline',
   'get_patient_appointments',
   'search_clinical_sections',
+  'get_patient_lab_results',
   'get_patient_parameters',
   'get_patient_news2',
   'get_patient_diary',

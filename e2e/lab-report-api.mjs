@@ -1,0 +1,197 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
+import app from '../backend/src/app.js';
+import { getPatientLabResults } from '../backend/src/ai/gateway/services.js';
+import { assistantQuery } from '../backend/src/ai/assistant/service.js';
+import { defaultTenant } from '../backend/src/ai/gateway/context.js';
+import { prisma } from '../backend/src/lib/prisma.js';
+import { createTestOperator } from '../backend/src/test-support/operator-fixture.js';
+
+const db = new URL(process.env.DATABASE_URL);
+assert.ok(['127.0.0.1', 'localhost'].includes(db.hostname));
+assert.match(db.pathname, /^\/(?:clinicos_test|clinicos_qa_[a-z0-9_]+)$/);
+
+const jobs = new Map();
+const runtime = createServer(async (req, res) => {
+  const buffers = [];
+  for await (const chunk of req) buffers.push(chunk);
+  const input = JSON.parse(Buffer.concat(buffers).toString() || '{}');
+  const reply = (value) =>
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(value));
+  if (req.url === '/v1/runtime/capabilities') return reply({ document_job_contract_version: 2 });
+  if (req.url === '/v1/document-jobs') {
+    const job = {
+      job_id: String(jobs.size + 1),
+      status: 'created',
+      input_hash: input.input_hash,
+      attempt: 0,
+    };
+    jobs.set(job.job_id, job);
+    return reply(job);
+  }
+  const id = req.url.split('/')[3];
+  const job = jobs.get(id);
+  if (!job) return res.writeHead(404).end();
+  if (req.url.endsWith('/run')) {
+    job.status = 'review_ready';
+    job.attempt = 1;
+    job.data =
+      input.mode === 'ocr'
+        ? { rawText: 'Creatinina 1,20 mg/dL 0,7–1,3' }
+        : {
+            date: '2026-11-07',
+            rows: [
+              { name: 'Creatinina', value: '1,20', unit: 'mg/dL', reference: '0,7–1,3', line: 1 },
+            ],
+          };
+  }
+  return reply(job);
+}).listen(0, '127.0.0.1');
+await once(runtime, 'listening');
+process.env.AI_RUNTIME_URL = `http://127.0.0.1:${runtime.address().port}`;
+process.env.AI_RUNTIME_SERVICE_TOKEN = 'synthetic-lab-runtime';
+const id = 'op-e2e-lab-report';
+const cleanup = await createTestOperator(id, 'lab-report-e2e@clinicos.test');
+const api = app.listen(0, '127.0.0.1');
+await once(api, 'listening');
+const root = `http://127.0.0.1:${api.address().port}`;
+const patients = [];
+const patient = async (lastName) => {
+  const result = await prisma.patient.create({
+    data: {
+      medicalRecordNumber: `QA-LAB-${randomUUID()}`,
+      firstName: 'QA',
+      lastName,
+      dateOfBirth: new Date('1950-01-01'),
+      sex: 'M',
+      registeredById: id,
+    },
+  });
+  patients.push(result.id);
+  return result.id;
+};
+const close = (server) => new Promise((resolve) => server.close(resolve));
+
+try {
+  const patientId = await patient('Lab Report');
+  const other = await patient('Other Lab');
+  const headers = (pid) => ({
+    'X-Operator-Id': id,
+    'X-Operator-Role': 'operatore',
+    'X-Demo-Patient-Id': pid,
+  });
+  const manual = await fetch(`${root}/patients/${patientId}/therapies`, {
+    method: 'POST',
+    headers: { ...headers(patientId), 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      farmacoNome: 'QA Manuale',
+      viaSomministrazione: 'orale',
+      tipo: 'periodica',
+      stato: 'attiva',
+      dataInizio: '2026-11-07',
+      schedules: [
+        {
+          time: '21:00',
+          quantityNumerator: 1,
+          quantityDenominator: 1,
+          administrationUnit: 'compressa',
+        },
+      ],
+    }),
+  });
+  assert.equal(manual.status, 201, await manual.clone().text());
+  const prescription = await manual.json();
+  assert.equal(prescription.schedules[0].time, '21:00');
+  const incomplete = await prisma.patientTherapy.create({
+    data: {
+      patientId,
+      farmacoNome: 'QA Orario mancante',
+      dosaggio: '1 compressa',
+      tipo: 'periodica',
+      stato: 'attiva',
+      dataInizio: '2026-11-07',
+    },
+  });
+  const review = await fetch(`${root}/therapy-slots/incomplete?date=2026-11-07`, {
+    headers: headers(patientId),
+  });
+  assert.equal(review.status, 200, await review.clone().text());
+  assert.deepEqual(
+    (await review.json()).items.map((item) => item.id),
+    [incomplete.id],
+  );
+  const doc = await prisma.patientDocument.create({
+    data: {
+      patientId,
+      originalName: 'Analisi sintetiche.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 9,
+      sha256: 'synthetic',
+      dataBase64: 'JVBERi0xLjQK',
+      documentType: 'esame',
+    },
+  });
+  const path = (pid, action) => `${root}/patients/${pid}/documents/${doc.id}/lab-report/${action}`;
+  const post = (pid, action, body) =>
+    fetch(path(pid, action), {
+      method: 'POST',
+      headers: { ...headers(pid), 'Content-Type': 'application/json' },
+      body: JSON.stringify(body ?? {}),
+    });
+  const ctx = {
+    tenantId: defaultTenant(),
+    userId: id,
+    requestId: 'lab-e2e',
+    roles: ['operatore'],
+    permittedPatientIds: [patientId],
+  };
+  assert.equal((await post(other, 'extract')).status, 404);
+  const extracted = await post(patientId, 'extract');
+  assert.equal(extracted.status, 200, await extracted.clone().text());
+  const { report } = await extracted.json();
+  assert.equal(report.status, 'draft');
+  assert.equal(report.rows[0].evidence, 'Creatinina 1,20 mg/dL 0,7–1,3');
+  assert.deepEqual((await getPatientLabResults(patientId, 'creatinina', ctx)).data, []);
+
+  const payload = {
+    date: report.date,
+    rows: report.rows.map((row) => ({ ...row, include: true })),
+  };
+  assert.equal((await post(patientId, 'confirm', payload)).status, 422);
+  const confirmed = await post(patientId, 'confirm', { ...payload, confirmed: true });
+  assert.equal(confirmed.status, 200, await confirmed.clone().text());
+  const read = await fetch(`${root}/patients/${patientId}/lab-reports`, {
+    headers: headers(patientId),
+  });
+  assert.equal(read.status, 200);
+  assert.equal((await read.json()).items[0].labReport.status, 'confirmed');
+  const results = await getPatientLabResults(patientId, 'creatinina', ctx);
+  assert.deepEqual(
+    results.data.map(({ date, value, unit }) => [date, value, unit]),
+    [['2026-11-07', '1,20', 'mg/dL']],
+  );
+  assert.equal(results.sourceRefs[0].documentId, doc.id);
+  const answer = await assistantQuery('Mostra andamento creatinina', ctx, {
+    currentPatientId: patientId,
+  });
+  assert.equal(answer.intent, 'lab_results');
+  assert.equal(answer.sources[0].documentId, doc.id);
+  assert.ok(
+    answer.blocks?.some((block) => block.type === 'table' && block.rows[0]?.value === '1,20'),
+  );
+  await assert.rejects(
+    () => getPatientLabResults(other, 'creatinina', ctx),
+    /not accessible|scope|ambito|autorizz/i,
+  );
+  console.log(
+    'lab-report-api: draft, explicit confirmation, chart reload and scoped Milo source verified',
+  );
+} finally {
+  await close(api);
+  await close(runtime);
+  await prisma.patient.deleteMany({ where: { id: { in: patients } } });
+  await cleanup();
+  await prisma.$disconnect();
+}

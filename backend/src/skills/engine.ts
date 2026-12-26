@@ -16,7 +16,7 @@
 //   - a write is attempted at most once per workflow (EXECUTING/COMPLETED block replays) and
 //     idempotent tools reuse the same requestId on an explicit retry.
 
-import { isPatientDirectoryRequest } from '../ai/assistant/plan.js';
+import { isLabResultsRequest, isPatientDirectoryRequest } from '../ai/assistant/plan.js';
 import { randomUUID } from 'node:crypto';
 import {
   canAccessResident,
@@ -577,13 +577,25 @@ export function bindableTherapy(therapy: Record<string, unknown>): Record<string
   if (Object.prototype.hasOwnProperty.call(therapy, 'doseMode') && therapy.doseMode !== 'fixed')
     return null;
   if (therapy.stato !== undefined && therapy.stato !== 'attiva') return null;
-  if (therapy.drugPackageRef !== undefined && therapy.drugPackageRef !== null && therapy.drugPackageRef !== '')
+  if (
+    therapy.drugPackageRef !== undefined &&
+    therapy.drugPackageRef !== null &&
+    therapy.drugPackageRef !== ''
+  )
     return null;
   if (therapy.prescrittore !== undefined && String(therapy.prescrittore).trim() !== '') return null;
   if (therapy.tipo !== 'periodica' && therapy.tipo !== 'al_bisogno') return null;
-  if (String(therapy.dataSomministrazione ?? '').trim() || String(therapy.orarioSomministrazione ?? '').trim())
+  if (
+    String(therapy.dataSomministrazione ?? '').trim() ||
+    String(therapy.orarioSomministrazione ?? '').trim()
+  )
     return null;
-  const { prescrittore: _p, dataSomministrazione: _d, orarioSomministrazione: _o, ...rest } = therapy;
+  const {
+    prescrittore: _p,
+    dataSomministrazione: _d,
+    orarioSomministrazione: _o,
+    ...rest
+  } = therapy;
   return { ...rest, stato: 'attiva', drugPackageRef: null };
 }
 
@@ -977,8 +989,7 @@ async function converseTurn(
       const therapy = request.payload?.therapy;
       if (therapy !== undefined) {
         // Prescription: bind the EXACT therapy that will be written; the next preview shows it.
-        const bindable =
-          therapy && typeof therapy === 'object' ? bindableTherapy(therapy) : null;
+        const bindable = therapy && typeof therapy === 'object' ? bindableTherapy(therapy) : null;
         if (
           state.skillId !== 'therapy.prescribe' ||
           !state.slots.therapyDraft ||
@@ -1038,9 +1049,13 @@ async function converseTurn(
         }
         if (state.skillId === 'therapy.prescribe' && !preview.therapyBound) {
           // Only a preview built from the exact therapy payload can be confirmed.
-          return respond(state, 'Anteprima della terapia non ancora completa: nessuna prescrizione creata.', {
-            error: { code: 'payload_not_bound', message: 'Terapia non allegata all’anteprima' },
-          });
+          return respond(
+            state,
+            'Anteprima della terapia non ancora completa: nessuna prescrizione creata.',
+            {
+              error: { code: 'payload_not_bound', message: 'Terapia non allegata all’anteprima' },
+            },
+          );
         }
         audit(turn, state, state.skillId, 'confirmation', 'ok', [
           'confirmed',
@@ -1152,7 +1167,7 @@ async function converseTurn(
     };
   }
   const interpretation: Interpretation =
-    isPatientDirectoryRequest(message) &&
+    (isPatientDirectoryRequest(message) || isLabResultsRequest(message)) &&
     available.some((skill) => skill.id === 'clinical.question')
       ? { source: 'deterministic', skillId: 'clinical.question', query: message }
       : await deps.interpreter({

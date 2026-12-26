@@ -189,6 +189,7 @@ model PatientDocument {
   sha256       String
   dataBase64   String   // base64 file content (persistent, in-DB)
   sourceManifest Json?
+  labReport    Json?    // Extracted laboratory results and their explicit clinical review.
   documentType String   @default("discharge_import")
   sortOrder    Int      @default(0)
   createdById  String?
