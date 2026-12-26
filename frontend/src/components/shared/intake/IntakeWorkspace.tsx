@@ -388,7 +388,7 @@ export function IntakeWorkspace({
   // Documento a fianco (ciclo 3a): aperto dal chip di provenienza o da "Vedi documenti"; alla
   // chiusura il focus torna a chi l'ha aperto. Sparisce con i documenti scollegati o la scheda chiusa.
   const [docPanel, setDocPanel] = useState<DocumentPanelRequest | null>(() =>
-    importDocuments && !compactReview ? { target: null, seq: 1 } : null,
+    importDocuments?.job.documents.length && !compactReview ? { target: null, seq: 1 } : null,
   );
   const docPanelSeq = useRef(0);
   const docPanelOpener = useRef<HTMLElement | null>(null);
@@ -942,8 +942,8 @@ export function IntakeWorkspace({
       <header className="import-modal__head" data-testid="patient-intake-header">
         <div className="intake-dialog__title-group">
           <h2 id="patient-intake-dialog-title">Nuovo ingresso{who ? ` · ${who}` : ''}</h2>
-          {compactReview && draftId && (
-            <div className="intake-compact__patient">
+          {draftId && !loading && !error && (
+            <div className="intake-patient-context">
               {dateOfBirth && <span>Nascita {dateOfBirth.split('-').reverse().join('/')}</span>}
               <button type="button" className="link-btn" onClick={() => jump('allergie')}>
                 {allergyStatus}
@@ -969,37 +969,41 @@ export function IntakeWorkspace({
             {operatoreNome ? ` · ${operatoreNome}` : ''}
           </p>
         </div>
-        {onReloadDocuments && (
+        <div className="intake-dialog__actions">
+          {onReloadDocuments && (
+            <button
+              type="button"
+              className="ds-btn ds-btn--secondary"
+              disabled={submitting}
+              onClick={() => void saveAndClose(onReloadDocuments)}
+            >
+              Ricarica lettera
+            </button>
+          )}
+          {importDocuments && !docPanel && (
+            <button
+              type="button"
+              className="ds-btn ds-btn--secondary"
+              onClick={(event) => openDocPanel(null, event.currentTarget)}
+            >
+              Mostra documento
+            </button>
+          )}
           <button
             type="button"
-            className="ds-btn ds-btn--secondary"
+            className="ds-icon-btn"
+            onClick={() => void saveAndClose()}
+            aria-label={
+              draftId && !loading && !error
+                ? 'Annulla ingresso e salva la bozza'
+                : 'Annulla ingresso'
+            }
+            data-dialog-initial-focus
             disabled={submitting}
-            onClick={() => void saveAndClose(onReloadDocuments)}
           >
-            Ricarica lettera
+            <IcoX />
           </button>
-        )}
-        {importDocuments && !docPanel && (
-          <button
-            type="button"
-            className="ds-btn ds-btn--secondary"
-            onClick={(event) => openDocPanel(null, event.currentTarget)}
-          >
-            Mostra documento
-          </button>
-        )}
-        <button
-          type="button"
-          className="ds-icon-btn"
-          onClick={() => void saveAndClose()}
-          aria-label={
-            draftId && !loading && !error ? 'Annulla ingresso e salva la bozza' : 'Annulla ingresso'
-          }
-          data-dialog-initial-focus
-          disabled={submitting}
-        >
-          <IcoX />
-        </button>
+        </div>
       </header>
 
       {navigationNotice && <p role="alert">{navigationNotice}</p>}
@@ -1008,7 +1012,6 @@ export function IntakeWorkspace({
         className={`intake-page__grid${docPanel && docsJob && !compactReview ? ' intake-page__grid--doc' : ''}`}
       >
         <IntakeIndex
-          importMode={!!importDraftId}
           compactReview={compactReview}
           sections={progress.sections}
           active={active}

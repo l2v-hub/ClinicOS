@@ -543,12 +543,26 @@
     height: auto !important;
   }
 }
+.patient-record-view > .cr-alert-band {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--ds-space-2, 8px);
+  margin-block: var(--ds-space-3, 12px);
+  margin-inline: var(--chart-gutter, var(--ds-page-gutter, 16px));
+  padding: 0;
+}
 .patient-record-view .cr-alert-strip {
-  min-height: 48px;
-  padding: 12px 16px;
-  gap: 12px;
-  border-radius: 12px;
-  line-height: 1.5;
+  min-height: var(--ds-control-h);
+  padding: var(--ds-space-2, 8px) var(--ds-space-3, 12px);
+  gap: var(--ds-space-2, 8px);
+  border-radius: var(--ds-radius);
+  font-size: var(--ds-body-font);
+  line-height: 1.45;
+  cursor: pointer;
+}
+.patient-record-view .cr-alert-strip:focus-visible {
+  outline: var(--ds-focus);
+  outline-offset: 2px;
 }
 .patient-record-view .cr-alert-strip--allergie {
   color: var(--text);
@@ -556,20 +570,31 @@
   border: 1px solid var(--border);
   border-left: 4px solid var(--amber);
 }
-.patient-record-view .cr-alert-strip--allergie:hover {
-  background: var(--amber-bg);
-}
 .patient-record-view .cr-alert-strip--allergie.cr-alert-strip--severe {
   color: var(--text);
   background: var(--red-bg);
-  border-color: var(--red);
+  border-color: var(--red-border);
   border-left-color: var(--red);
 }
-.patient-record-view .cr-alert-strip--allergie.cr-alert-strip--severe:hover {
-  background: var(--red-bg);
+.patient-record-view .cr-alert-strip--rischi {
+  color: var(--text);
+  background: var(--amber-bg);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--amber);
 }
-.patient-record-view .cr-alert-strip > span {
+.patient-record-view .cr-alert-strip:hover {
+  box-shadow: inset 0 0 0 1px var(--ds-border-strong);
+}
+.patient-record-view .cr-alert-strip__text {
+  flex: 1 1 12rem;
+  min-width: 0;
   overflow-wrap: anywhere;
+}
+.patient-record-view .cr-alert-strip__link {
+  color: var(--ds-text);
+  opacity: 1;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .patient-record-view .patient-allergy-strip {
   margin-bottom: 20px;
@@ -579,70 +604,92 @@
   color: var(--text);
 }
 
-/* Compact chart header: names remain readable and actionable in every section. */
-.patient-topbar-title .cr-alert-band {
-  display: flex;
-  gap: 4px;
-  margin: 0;
-  flex-wrap: wrap;
-}
-.patient-topbar-title .cr-alert-strip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border: 1px solid currentColor;
-  border-radius: 6px;
-  padding: 2px 4px;
-  font: inherit;
-  font-size: 12px;
-  text-align: left;
-  background: var(--amber-bg);
-  color: var(--text);
-  cursor: pointer;
-}
-.patient-topbar-title .cr-alert-strip--severe {
-  background: var(--red-bg);
-  color: var(--text);
-}
-.patient-topbar-title .cr-alert-strip__ico,
-.patient-topbar-title .cr-alert-strip__link {
-  display: none;
-}
 .patient-topbar-title .demographics-status-compact {
   font-size: 11px;
   color: var(--text-muted);
 }
 
 .patient-record-view .chart-sections {
-  margin-bottom: 0;
-  padding: 4px 0;
-  gap: 4px;
-}
-.patient-record-view .chart-sections .top-nav__item {
-  min-height: 36px;
-  padding: 6px 8px;
+  margin-bottom: var(--ds-space-3, 12px);
+  padding-block: var(--ds-space-2, 8px);
+  gap: var(--ds-space-2, 8px);
 }
 .page-content:has(.patient-record-view) {
   padding-top: 0;
 }
 .patient-today {
   display: grid;
-  gap: 12px;
+  gap: var(--ds-space-3, 12px);
+  min-width: 0;
+  container-type: inline-size;
+}
+.patient-today__layout,
+.patient-today__side {
+  display: grid;
+  align-content: start;
+  gap: var(--ds-layout-gap);
   min-width: 0;
 }
+@container (min-width: 47rem) {
+  .patient-today__layout:has(> .patient-today__therapy + .patient-today__side) {
+    grid-template-columns: minmax(0, 1fr) minmax(15rem, 0.5fr);
+  }
+}
+.patient-today__panel {
+  min-width: 0;
+  padding: var(--ds-card-padding);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-card-radius);
+  background: var(--ds-surface);
+}
 .patient-today :is(h2, h3, h4, p) {
-  margin: 0 0 6px;
+  margin: 0 0 var(--ds-space-2, 8px);
+}
+.patient-today h2 {
+  margin: 0;
+}
+.patient-today__panel > :last-child {
+  margin-block-end: 0;
 }
 .patient-today__time {
-  padding: 8px 0;
-  border-top: 1px solid var(--divider);
+  padding: var(--ds-space-2, 8px) 0;
+  border-top: 1px solid var(--ds-border);
+}
+.patient-today__time h4 {
+  font-variant-numeric: tabular-nums;
 }
 .patient-today .giro-drugs {
   margin: 0;
 }
 .patient-today__vitals {
-  padding: 8px;
+  padding: var(--ds-space-2, 8px);
+  border-radius: var(--ds-radius);
   background: var(--bg);
+}
+
+.patient-today__vitals > :last-child {
+  margin-block-end: 0;
+}
+.patient-today__readings {
+  display: grid;
+  gap: var(--ds-space-1, 4px);
+  margin: 0;
+}
+.patient-today__readings > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--ds-space-1, 4px) var(--ds-space-2, 8px);
+}
+.patient-today__readings dt {
+  color: var(--ds-text-muted);
+}
+.patient-today__readings dd {
+  margin: 0;
+  color: var(--ds-text);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
 }
 
 .clinical-empty-row {
@@ -667,19 +714,9 @@
   flex-wrap: wrap;
   gap: 4px 12px;
 }
-.patient-topbar-title .cr-alert-band {
-  padding: 0;
-  flex: 1 1 auto;
-}
-.patient-topbar-title .cr-alert-strip {
-  flex: 0 1 auto;
-}
-.patient-record-view .chart-sections__actions .ds-btn__label {
-  display: none;
-}
-@media (max-width: 1023px) {
-  .patient-topbar-title .cr-alert-band {
-    flex-basis: 100%;
+@media (max-width: 600px) {
+  .patient-record-view .chart-sections__actions .ds-btn__label {
+    display: none;
   }
 }
 
@@ -693,39 +730,10 @@
   flex: 0 1 auto;
 }
 
-/* Identity and bed/age occupy the first desktop line. Safety names and the one
-   completion action share the second line with full-size touch targets. */
-@media (min-width: 1024px) {
-  .topbar-title .patient-topbar-title {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 0 4px;
-    align-items: center;
-  }
-  .patient-topbar-title .patient-topbar-title__row {
-    display: contents;
-  }
-  .patient-topbar-title .page-header__title {
-    grid-column: 1;
-    grid-row: 1;
-  }
-  .patient-topbar-title .patient-topbar-context {
-    display: contents;
-  }
-  .patient-topbar-title .patient-topbar-context .page-header__subtitle {
-    grid-column: 2 / -1;
-    grid-row: 1;
-    text-align: right;
-  }
-  .patient-topbar-title .demographics-status-compact {
-    grid-column: 3;
-    grid-row: 2;
-    justify-self: end;
-  }
-  .patient-topbar-title .cr-alert-band {
-    grid-column: 1 / 3;
-    grid-row: 2;
-  }
+/* Keep the patient's name and location together, even with a long surname. */
+.topbar-title .patient-topbar-title__row .page-header__title {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .patient-record-view .chart-sections .top-nav--chips:not(#ds) {
   min-height: var(--ds-control-h);
@@ -733,8 +741,4 @@
 .patient-therapy-calendar .therapy-calendar-grid.is-day {
   max-height: 580px;
   overflow: auto;
-}
-
-.patient-topbar-title .cr-alert-strip {
-  min-height: var(--ds-control-h);
 }

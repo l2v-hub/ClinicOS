@@ -106,8 +106,10 @@ export function PatientToday({
       if (!c.signal.aborted)
         setState((previous) => ({
           key,
-          therapies: t.status === 'fulfilled' ? t.value : previous?.key === key ? previous.therapies : [],
-          readings: v.status === 'fulfilled' ? v.value : previous?.key === key ? previous.readings : [],
+          therapies:
+            t.status === 'fulfilled' ? t.value : previous?.key === key ? previous.therapies : [],
+          readings:
+            v.status === 'fulfilled' ? v.value : previous?.key === key ? previous.readings : [],
           therapyError: t.status === 'rejected',
           vitalError: v.status === 'rejected',
         }));
@@ -118,6 +120,7 @@ export function PatientToday({
   const day = buildPatientTherapyDay(current?.therapies ?? [], patientId, date);
   const times = [...new Set(day.events.map((e) => e.time))].sort();
   const readings = todayReadings(current?.readings ?? [], date);
+  const latestReading = readings.at(0);
   const rows = urgencies.rows.filter((row) => row.patientId === patientId);
   async function acknowledge(row: UnreadDiaryEntry) {
     if (ack) return;
@@ -140,125 +143,143 @@ export function PatientToday({
   return (
     <section className="patient-today" data-patient-today>
       <h2>Oggi · {date.split('-').reverse().join('/')}</h2>
-      {canTherapy && (
-        <section aria-label="Terapia di oggi">
-          <h3>Terapia di oggi</h3>
-          {!current ? (
-            <p role="status">Caricamento terapie…</p>
-          ) : (
-            <>
-              {current.therapyError && (
-                <p role="alert">
-                  Aggiornamento terapie non disponibile.{' '}
-                  <button className="ds-link" onClick={() => setRevision((r) => r + 1)}>
-                    Riprova
-                  </button>
-                </p>
-              )}
-              {!current.therapyError && !day.events.length && !day.unscheduled.length && (
-                <p>Nessuna terapia programmata oggi.</p>
-              )}
-              {times.map((time) => (
-                <div key={`${key}:${time}`} className="patient-today__time">
-                  <h4>Ore {time}</h4>
-                  <PatientTherapySlotDetail
-                    patientId={patientId}
-                    date={date}
-                    time={time}
-                    events={day.events.filter((e) => e.time === time)}
-                    embedded
-                    refreshRevision={revision}
-                    onClose={() => {}}
-                  />
-                </div>
-              ))}
-              {day.unscheduled.map((item) => (
-                <div key={item.therapyId}>
-                  <strong>{item.drugName}</strong>
-                  <span>
-                    {' '}
-                    · {item.dose} · {item.route}
-                  </span>
-                  {item.kind === 'as_needed' ? (
-                    <TherapyDrugDosePanel
+      <div className="patient-today__layout">
+        {canTherapy && (
+          <section
+            className="patient-today__panel patient-today__therapy"
+            aria-labelledby="patient-today-therapy"
+          >
+            <h3 id="patient-today-therapy">Terapia di oggi</h3>
+            {!current ? (
+              <p role="status">Caricamento terapie…</p>
+            ) : (
+              <>
+                {current.therapyError && (
+                  <p role="alert">
+                    Aggiornamento terapie non disponibile.{' '}
+                    <button className="ds-link" onClick={() => setRevision((r) => r + 1)}>
+                      Riprova
+                    </button>
+                  </p>
+                )}
+                {!current.therapyError && !day.events.length && !day.unscheduled.length && (
+                  <p>Nessuna terapia programmata oggi.</p>
+                )}
+                {times.map((time) => (
+                  <div key={`${key}:${time}`} className="patient-today__time">
+                    <h4>Ore {time}</h4>
+                    <PatientTherapySlotDetail
                       patientId={patientId}
-                      therapy={current.therapies.find((t) => t.id === item.therapyId)!}
+                      date={date}
+                      time={time}
+                      events={day.events.filter((e) => e.time === time)}
+                      embedded
+                      refreshRevision={revision}
+                      onClose={() => {}}
                     />
-                  ) : (
-                    <p>{item.reason} · Verifica nella Terapia.</p>
+                  </div>
+                ))}
+                {day.unscheduled.map((item) => (
+                  <div key={item.therapyId}>
+                    <strong>{item.drugName}</strong>
+                    <span>
+                      {' '}
+                      · {item.dose} · {item.route}
+                    </span>
+                    {item.kind === 'as_needed' ? (
+                      <TherapyDrugDosePanel
+                        patientId={patientId}
+                        therapy={current.therapies.find((t) => t.id === item.therapyId)!}
+                      />
+                    ) : (
+                      <p>{item.reason} · Verifica nella Terapia.</p>
+                    )}
+                  </div>
+                ))}
+              </>
+            )}
+          </section>
+        )}
+        {(canDiary || canVitals) && (
+          <div className="patient-today__side">
+            {canDiary && (
+              <section className="patient-today__panel" aria-label="Urgenze da comprendere">
+                <h3>Urgenze del diario e consegne</h3>
+                {urgencies.state === 'loading' ? (
+                  <p role="status">Caricamento urgenze…</p>
+                ) : urgencies.state === 'error' ? (
+                  <p role="alert">Urgenze non disponibili: consulta Diario e Consegne.</p>
+                ) : (
+                  <>
+                    {rows.map((row) => (
+                      <article key={row.id} data-today-urgency={row.id}>
+                        <strong>{row.title || 'Nota urgente'}</strong>
+                        <p>{row.content}</p>
+                        <UrgencyNotice
+                          urgency={row.urgency}
+                          subject={row.title ?? undefined}
+                          busy={ack === row.id}
+                          disabled={Boolean(ack)}
+                          onAcknowledge={() => void acknowledge(row)}
+                        />
+                      </article>
+                    ))}
+                    {urgencies.atLeast ? (
+                      <p role="status">
+                        La coda è parziale: consulta Diario e Consegne per tutte le voci.
+                      </p>
+                    ) : (
+                      !rows.length && <p>Nessuna urgenza da comprendere nella coda verificata.</p>
+                    )}
+                  </>
+                )}
+                {ackError && <p role="alert">{ackError}</p>}
+                {onOpenDiary && (
+                  <button type="button" className="ds-link" onClick={onOpenDiary}>
+                    Apri diario completo
+                  </button>
+                )}
+              </section>
+            )}
+            {canVitals && (
+              <section className="patient-today__panel" aria-labelledby="patient-today-vitals">
+                <h3 id="patient-today-vitals">Parametri di oggi</h3>
+                <div className="patient-today__vitals" role="status">
+                  <p>
+                    {!current
+                      ? 'Caricamento parametri…'
+                      : current.vitalError
+                        ? 'Parametri non disponibili'
+                        : latestReading
+                          ? `${readings.length === 1 ? '1 rilevazione' : `${readings.length} rilevazioni`} · Ultima alle ${readingTime(latestReading.measuredAt)}`
+                          : 'Nessuna rilevazione oggi'}
+                  </p>
+                  {!current?.vitalError && latestReading && (
+                    <dl className="patient-today__readings">
+                      {PARAMETER_FIELDS.filter((field) =>
+                        latestReading.values[field.key]?.trim(),
+                      ).map((field) => (
+                        <div key={field.key}>
+                          <dt>{field.label}</dt>
+                          <dd>
+                            {formatParameterValue(field.key, latestReading.values[field.key]!)}{' '}
+                            {field.unit}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
                   )}
                 </div>
-              ))}
-            </>
-          )}
-        </section>
-      )}
-      {canDiary && (
-        <section aria-label="Urgenze da comprendere">
-          <h3>Urgenze del diario e consegne</h3>
-          {urgencies.state === 'loading' ? (
-            <p role="status">Caricamento urgenze…</p>
-          ) : urgencies.state === 'error' ? (
-            <p role="alert">Urgenze non disponibili: consulta Diario e Consegne.</p>
-          ) : (
-            <>
-              {rows.map((row) => (
-                <article key={row.id} data-today-urgency={row.id}>
-                  <strong>{row.title || 'Nota urgente'}</strong>
-                  <p>{row.content}</p>
-                  <UrgencyNotice
-                    urgency={row.urgency}
-                    subject={row.title ?? undefined}
-                    busy={ack === row.id}
-                    disabled={Boolean(ack)}
-                    onAcknowledge={() => void acknowledge(row)}
-                  />
-                </article>
-              ))}
-              {urgencies.atLeast ? (
-                <p role="status">
-                  La coda è parziale: consulta Diario e Consegne per tutte le voci.
-                </p>
-              ) : (
-                !rows.length && <p>Nessuna urgenza da comprendere nella coda verificata.</p>
-              )}
-            </>
-          )}
-          {ackError && <p role="alert">{ackError}</p>}
-          {onOpenDiary && (
-            <button type="button" className="ds-link" onClick={onOpenDiary}>
-              Apri diario completo
-            </button>
-          )}
-        </section>
-      )}
-      {canVitals && (
-        <p className="patient-today__vitals" role="status">
-          {!current
-            ? 'Caricamento parametri…'
-            : current.vitalError
-              ? 'Parametri non disponibili'
-              : readings.length
-                ? `${readings.length} rilevazioni oggi · ultima ${readingTime(readings[0].measuredAt)} · ${PARAMETER_FIELDS.filter(
-                    (field) => readings[0].values[field.key]?.trim(),
-                  )
-                    .map(
-                      (field) =>
-                        `${field.label} ${formatParameterValue(field.key, readings[0].values[field.key]!)} ${field.unit}`,
-                    )
-                    .join(' · ')}`
-                : 'Nessuna rilevazione oggi'}
-          {canRecord && (
-            <>
-              {' '}
-              ·{' '}
-              <button className="ds-link" onClick={onRecordVitals}>
-                Rileva ora
-              </button>
-            </>
-          )}
-        </p>
-      )}
+                {canRecord && (
+                  <button type="button" className="ds-link" onClick={onRecordVitals}>
+                    Rileva ora
+                  </button>
+                )}
+              </section>
+            )}
+          </div>
+        )}
+      </div>
     </section>
   );
 }

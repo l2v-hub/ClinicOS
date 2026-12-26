@@ -1,9 +1,32 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import babel from '@rolldown/plugin-babel';
+import { checkIsolatedClinicalWorkspace } from './config/clinicalWorkspace.ts';
 import { pdfPreviewAssets } from './config/pdfPreviewAssets.ts';
 
-// https://vite.dev/config/
-export default defineConfig({
-  plugins: [react(), babel({ presets: [reactCompilerPreset()] }), pdfPreviewAssets()],
+export default defineConfig(({ command, mode }) => {
+  const env = loadEnv(mode, process.cwd(), 'VITE_');
+  const designPreview = env.VITE_CLINICAL_DESIGN_PREVIEW === 'true';
+  checkIsolatedClinicalWorkspace({
+    env,
+    hosted: command === 'build',
+    productionTarget:
+      process.env.VERCEL_ENV === 'production' || process.env.VERCEL_TARGET_ENV === 'production',
+  });
+  const entry = designPreview ? '/src/main.design-preview.tsx' : '/src/main.tsx';
+
+  return {
+    plugins: [
+      {
+        name: 'clinicos-frontend-entry',
+        transformIndexHtml: {
+          order: 'pre',
+          handler: (html) => html.replace('/src/main.tsx', entry),
+        },
+      },
+      react(),
+      babel({ presets: [reactCompilerPreset()] }),
+      ...(designPreview ? [] : [pdfPreviewAssets()]),
+    ],
+  };
 });

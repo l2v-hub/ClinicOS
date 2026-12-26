@@ -50,5 +50,12 @@
       "source": "/((?!assets/).*)",
       "destination": "/index.html"
     }
+  ],
+  "redirects": [
+    {
+      "source": "/NewUI",
+      "destination": "/",
+      "permanent": false
+    }
   ]
 }

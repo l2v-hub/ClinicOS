@@ -1,0 +1,49 @@
+.app-shell--clinical-workspace {
+  --ds-page-gutter: clamp(12px, 2vw, 24px);
+  --clinical-content-width: 1440px;
+  --clinical-content-gutter: max(
+    var(--ds-page-gutter),
+    calc((100% - var(--clinical-content-width)) / 2)
+  );
+}
+
+.app-shell--clinical-workspace .compact-topbar {
+  padding-inline: var(--clinical-content-gutter);
+}
+
+.app-shell--clinical-workspace .main-area-clean > .content-panel {
+  padding-inline: var(--clinical-content-gutter);
+}
+
+.app-shell--clinical-workspace .main-area-clean > .content-panel:has(.patient-record-view) {
+  --chart-gutter: var(--clinical-content-gutter);
+  padding-inline: 0;
+}
+
+.app-shell--clinical-workspace .compact-topbar,
+.app-shell--clinical-workspace .content-panel {
+  min-inline-size: 0;
+}
+
+.app-shell--clinical-workspace .clinical-skip-link {
+  position: fixed;
+  inset-block-start: var(--ds-space-2);
+  inset-inline-start: var(--ds-space-2);
+  z-index: 9999;
+  transform: translateY(calc(-100% - var(--ds-space-2)));
+}
+
+.app-shell--clinical-workspace .clinical-skip-link:focus {
+  transform: translateY(0);
+}
+
+.app-shell--clinical-workspace #clinical-content:focus-visible {
+  outline: var(--ds-focus);
+  outline-offset: -2px;
+}
+
+@media print {
+  .app-shell--clinical-workspace .clinical-skip-link {
+    display: none;
+  }
+}

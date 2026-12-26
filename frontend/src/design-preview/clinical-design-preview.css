@@ -1,0 +1,246 @@
+.cdp-preview.app-shell {
+  --cdp-content-width: 1280px;
+  --cdp-outer-gutter: max(
+    var(--ds-page-gutter, 24px),
+    calc((100% - var(--cdp-content-width)) / 2 + var(--ds-page-gutter, 24px))
+  );
+  display: block;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--ds-text);
+  font-family: var(--ds-font);
+}
+
+.cdp-brand {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--ds-space-2, 8px);
+  padding: var(--ds-space-3, 12px) var(--cdp-outer-gutter);
+  color: #fff;
+  background: var(--sidebar-bg);
+}
+
+.cdp-brand a {
+  color: inherit;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.cdp-brand span {
+  font-size: var(--ds-body-font);
+}
+.cdp-preview > .top-nav {
+  margin-inline: var(--cdp-outer-gutter);
+}
+.cdp-main {
+  max-width: var(--cdp-content-width);
+  margin-inline: auto;
+  padding: var(--ds-page-gutter, 24px);
+}
+.cdp-stack {
+  display: grid;
+  align-content: start;
+  gap: var(--ds-layout-gap);
+  min-width: 0;
+}
+.cdp-preview .patient-record-view > :not(.chart-sections) {
+  margin-inline: 0;
+}
+.cdp-preview .page-header {
+  margin: 0;
+}
+.cdp-preview h2,
+.cdp-preview p {
+  margin: 0;
+}
+.cdp-preview .cdp-card {
+  padding: var(--ds-card-padding);
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-card-radius);
+  background: var(--ds-surface);
+}
+.cdp-preview .cdp-muted {
+  color: var(--ds-text-muted);
+}
+.cdp-line,
+.cdp-safety {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-3, 12px);
+}
+.cdp-search {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2, 8px);
+}
+.cdp-search input {
+  max-width: 100%;
+}
+.cdp-roster {
+  list-style: none;
+  padding: var(--ds-space-3, 12px) 0 0;
+  margin: 0;
+}
+.cdp-roster li {
+  border-top: 1px solid var(--ds-border);
+  padding-top: var(--ds-space-3, 12px);
+}
+.cdp-safety {
+  padding: var(--ds-space-3, 12px) var(--ds-card-padding);
+  border: 1px solid var(--field-warning);
+  border-inline-start-width: 4px;
+  background: var(--amber-bg);
+  border-radius: var(--ds-radius);
+}
+.cdp-safety strong,
+.cdp-safety span {
+  display: block;
+}
+.cdp-allergy-label {
+  background: var(--amber-bg);
+  color: var(--ds-tone-warning);
+  border-radius: var(--ds-radius);
+  padding: 4px 8px;
+  font-weight: 650;
+}
+.cdp-intake {
+  min-width: 0;
+  display: grid;
+  align-items: start;
+  gap: var(--ds-layout-gap);
+}
+.cdp-intake .intake-index {
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-card-radius);
+}
+.cdp-intake-body {
+  display: grid;
+  gap: var(--ds-layout-gap);
+}
+.cdp-data {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: var(--ds-space-3, 12px);
+  margin: 0;
+}
+.cdp-data dt {
+  color: var(--ds-text-muted);
+}
+.cdp-data dd {
+  margin: 0;
+  font-weight: 650;
+}
+.cdp-source {
+  padding: var(--ds-space-3, 12px);
+  background: var(--ds-surface-2);
+  border-radius: var(--ds-radius);
+}
+.cdp-source summary {
+  cursor: pointer;
+  min-height: 32px;
+}
+.cdp-intake-body label {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: var(--ds-space-2, 8px);
+}
+.cdp-preview .cdp-notice {
+  margin-bottom: var(--ds-space-3, 12px);
+}
+@media (max-width: 1023px) {
+  .cdp-intake .intake-index__nav {
+    position: relative;
+    min-width: 0;
+  }
+  .cdp-intake .intake-index__actions {
+    background: var(--ds-surface);
+  }
+  .cdp-intake-body {
+    grid-row: 2;
+  }
+}
+
+.cdp-roster-row {
+  display: grid;
+  grid-template-columns: minmax(9rem, 1.15fr) minmax(8rem, 0.85fr) minmax(8rem, 1fr) auto;
+  align-items: center;
+  gap: var(--ds-space-3);
+}
+.cdp-table-scroll {
+  overflow: auto;
+  border: 1px solid var(--ds-border);
+  border-radius: var(--ds-radius);
+}
+.cdp-table-scroll:focus-visible {
+  outline: var(--ds-focus);
+}
+.cdp-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.cdp-table th,
+.cdp-table td {
+  padding: var(--ds-space-2) var(--ds-space-3);
+  text-align: left;
+  border-bottom: 1px solid var(--ds-border);
+}
+.cdp-table thead {
+  background: var(--ds-surface-2);
+}
+.cdp-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+@media (max-width: 720px) {
+  .cdp-roster-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.cdp-card:has(.cdp-roster) {
+  container: patient-roster / inline-size;
+}
+
+.cdp-view-heading:focus-visible,
+#cdp-review-heading:focus-visible {
+  outline: var(--ds-focus);
+  outline-offset: var(--ds-space-1, 4px);
+}
+
+.cdp-table td,
+.cdp-table th {
+  overflow-wrap: anywhere;
+}
+
+@container patient-roster (width < 44rem) {
+  .cdp-roster-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container patient-roster (width < 23rem) {
+  .cdp-roster-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ds-space-2);
+  }
+
+  .cdp-roster-row .ds-btn {
+    justify-self: start;
+  }
+
+  .cdp-line search,
+  .cdp-search,
+  .cdp-search input {
+    width: 100%;
+  }
+}
+
+.cdp-comparison-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+}
