@@ -152,6 +152,26 @@ try {
       times,
     );
   }
+  await prisma.cartella.create({
+    data: {
+      patientId,
+      data: {
+        farmaci: [
+          { nome: 'QA Solo cartella', stato: 'attivo', dose: '1 goccia', frequenza: '20:00' },
+          { nome: 'QA Manuale', stato: 'attivo' },
+          { nome: 'QA Sospeso', stato: 'sospeso' },
+        ],
+      },
+    },
+  });
+  const retainedTherapy = await fetch(`${root}/patients/${patientId}/intake-review`, {
+    headers: headers(patientId),
+  });
+  assert.equal(retainedTherapy.status, 200, await retainedTherapy.clone().text());
+  assert.deepEqual(
+    (await retainedTherapy.json()).deferredTherapies.map((row) => row.name),
+    ['QA Solo cartella'],
+  );
   const incomplete = await prisma.patientTherapy.create({
     data: {
       patientId,

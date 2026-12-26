@@ -76,10 +76,39 @@ export async function patientIntakeReview(patientId: string, actor: Operator) {
             select: { id: true },
           });
           const pendingTherapies = drafts.flatMap((draft) => deferredTherapies(draft.data));
-          if (
-            !pendingTherapies.length &&
-            !(await tx.patientTherapy.count({ where: { patientId } }))
-          ) {
+          const [chart] = await tx.$queryRaw<Array<{ medications: unknown }>>`
+            SELECT data->'farmaci' AS medications FROM "Cartella" WHERE "patientId" = ${patientId}`;
+          const nameKey = (name: string) =>
+            name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('it');
+          const prescriptions = await tx.patientTherapy.findMany({
+            where: { patientId },
+            select: { farmacoNome: true },
+            distinct: ['farmacoNome'],
+          });
+          const registered = new Set(prescriptions.map(({ farmacoNome }) => nameKey(farmacoNome)));
+          const pending = new Set(pendingTherapies.map(({ name }) => nameKey(name)));
+          if (Array.isArray(chart?.medications)) {
+            for (const candidate of chart.medications) {
+              if (!candidate || typeof candidate !== 'object' || candidate.stato !== 'attivo')
+                continue;
+              const legacy = candidate as Record<string, unknown>;
+              const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+              const name = text(legacy.nome);
+              if (!name || registered.has(nameKey(name)) || pending.has(nameKey(name))) continue;
+              pendingTherapies.push({
+                name,
+                dose: text(legacy.dose),
+                route: text(legacy.via),
+                frequency: text(legacy.frequenza),
+                times: [],
+                notes: text(legacy.note),
+                reason:
+                  'Farmaco conservato nella cartella precedente. Verifica e registra la prescrizione.',
+              });
+              pending.add(nameKey(name));
+            }
+          }
+          if (!pendingTherapies.length && !prescriptions.length) {
             const source = await tx.patientNarrativeSection.findUnique({
               where: { patientId_sectionKey: { patientId, sectionKey: 'THERAPY' } },
               select: { originalText: true, reviewedText: true },
