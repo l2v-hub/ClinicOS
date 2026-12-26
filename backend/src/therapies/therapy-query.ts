@@ -8,8 +8,7 @@ export function normalizedTherapyClockSql(
     THEN lpad(btrim(${value}), 5, '0') ELSE NULL END`;
 }
 
-export function oneTimeFasciaSql() {
-  const time = normalizedTherapyClockSql();
+export function oneTimeFasciaSql(time = normalizedTherapyClockSql()) {
   return Prisma.sql`CASE
     WHEN ${time} BETWEEN '05:00' AND '10:59' THEN 'mattina'
     WHEN ${time} BETWEEN '11:00' AND '13:59' THEN 'pranzo'
@@ -35,7 +34,26 @@ export function oneTimeVerificationSql() {
 export function therapyBandEnabledSql() {
   return Prisma.sql`CASE WHEN pt.tipo = 'una_tantum' THEN
     ${oneTimeSchedulableSql()} AND band.fascia = ${oneTimeFasciaSql()}
+    WHEN EXISTS (SELECT 1 FROM "TherapySchedule" planned WHERE planned."therapyId" = pt.id)
+      OR COALESCE(btrim(pt."orarioSpecifico"), '') <> '' THEN schedule.time IS NOT NULL
     ELSE band.enabled END`;
+}
+
+/** Same resolved clocks for the ward summary and the assistant queue. */
+export function therapyBandScheduleSql() {
+  const clock = normalizedTherapyClockSql(Prisma.sql`clock.value`);
+  return Prisma.sql`LEFT JOIN LATERAL (
+    SELECT ts.time, ts."quantityNumerator", ts."quantityDenominator", ts."administrationUnit"
+    FROM "TherapySchedule" ts
+    WHERE ts."therapyId" = pt.id AND ts.fascia = band.fascia
+    UNION ALL
+    SELECT DISTINCT ${clock}, NULL::integer, NULL::integer, NULL::text
+    FROM regexp_split_to_table(pt."orarioSpecifico", ',') AS clock(value)
+    WHERE pt.tipo <> 'una_tantum'
+      AND NOT EXISTS (SELECT 1 FROM "TherapySchedule" ts WHERE ts."therapyId" = pt.id)
+      AND ${clock} IS NOT NULL
+      AND ${oneTimeFasciaSql(clock)} = band.fascia
+  ) schedule ON TRUE`;
 }
 
 export interface TherapyPatientAccess {

@@ -1,3 +1,4 @@
+import { buildLabDraft, labExtractionInput } from '../patient-lab-reports.js';
 import { cercaPaginaFarmaci } from '../../../services/farmaci/search-page.js';
 import { creaLettoreDocumentoAifa } from '../../../services/farmaci/documento.js';
 import {
@@ -490,16 +491,36 @@ ${JSON.stringify(interpretation)}`,
       );
       if (!result) return null;
       const cached = result as GroupResult;
-      if (cached.clinicalReview) return cached;
-      return buildGroupResult(
-        m,
-        g.id,
-        inputHash,
-        cached.rawText,
-        cached._full,
-        cached.model,
-        cached.pageOffsets ?? offsets,
-      );
+      const group = cached.clinicalReview
+        ? cached
+        : buildGroupResult(
+            m,
+            g.id,
+            inputHash,
+            cached.rawText,
+            cached._full,
+            cached.model,
+            cached.pageOffsets ?? offsets,
+          );
+      // Checkpoint separately so an unavailable optional lab review never holds up admission.
+      // A result may be numeric or qualitative, and can appear anywhere in the letter.
+      if (
+        rawText.length <= 90_000 &&
+        /[0-9]|\b(?:laboratorio|referto|ematochimic\w*|positiv\w*|negativ\w*|reattiv\w*|rilevat\w*|crescita|assente|presente)\b/i.test(
+          rawText,
+        )
+      ) {
+        const { lines, schema, prompt } = labExtractionInput(rawText);
+        const labs = await unit(
+          'extraction',
+          `${g.id}:lab-results`,
+          hash([inputHash, schema, prompt]),
+          async () => ({ mode: 'extraction', files: [], schema, prompt }),
+          (value, model) => buildLabDraft(value, lines, model) ?? {},
+        );
+        if (object(labs).status === 'draft') group.labReport = object(labs);
+      }
+      return group;
     });
     const groups = extracted.filter((g): g is GroupResult => g !== null);
     if (groups.length !== orderedGroups.length) failed = true;

@@ -11,11 +11,13 @@ import type { AppliedRosterOrder } from '../roster/order-contract.js';
 import { loadTherapyCandidates } from './therapy-candidate-page.js';
 import {
   MAX_THERAPY_SCHEDULES,
+  fasciaFromTime,
   scheduleDoseLabel,
   type ScheduleInput,
 } from '../lib/therapy-dose.js';
 import {
   earliestOra,
+  legacyTherapyClocks,
   oneTimeSlot,
   oneTimeVerificationReason,
   recordedOneTimeOutcome,
@@ -30,6 +32,7 @@ import { temporaryPsExitReadState, type TemporaryPsExit } from '../patients/temp
 import {
   therapyWhereForAccess,
   therapyBandEnabledSql,
+  therapyBandScheduleSql,
   normalizedTherapyClockSql,
   oneTimeVerificationWhereSql,
   recordedOneTimeOutcomeSql,
@@ -185,10 +188,7 @@ export async function buildTherapySlotExactSummary(
         pt."farmacoNome",
         band.fascia,
         COALESCE(CASE WHEN pt.tipo = 'una_tantum' THEN ${normalizedTherapyClockSql()} ELSE schedule.time END, band.ora) AS "scheduledTime",
-        (
-          SELECT count(*)::int FROM "TherapySchedule" bs
-          WHERE bs."therapyId" = pt.id AND bs.fascia = band.fascia
-        ) AS "bandDoses"
+        count(schedule.time) OVER (PARTITION BY pt.id, band.fascia)::int AS "bandDoses"
       FROM "PatientTherapy" pt
       JOIN "Patient" p ON p.id = pt."patientId"
       CROSS JOIN LATERAL (
@@ -199,7 +199,7 @@ export async function buildTherapySlotExactSummary(
           ('sera', '20:00', pt."fasceSera"),
           ('notte', '22:00', pt."fasceNotte")
       ) AS band(fascia, ora, enabled)
-      LEFT JOIN "TherapySchedule" schedule ON schedule."therapyId" = pt.id AND schedule.fascia = band.fascia
+      ${therapyBandScheduleSql()}
       WHERE pt.stato = 'attiva'
         AND pt.tipo <> 'al_bisogno'
         AND (
@@ -316,6 +316,7 @@ async function buildTherapySlotSourcePage(
       viaSomministrazione: true,
       tipo: true,
       orarioSomministrazione: true,
+      orarioSpecifico: true,
       fasceMattina: true,
       fascePranzo: true,
       fascePomeriggio: true,
@@ -477,9 +478,14 @@ async function buildTherapySlotSourcePage(
       const bed = location.bed ?? missingLabel;
 
       const schedules = (pt.schedules as ScheduleInput[]).filter((s) => s.fascia === f.fascia);
-      const doses: Array<ScheduleInput | undefined> = schedules.length ? schedules : [undefined];
-      for (const sched of doses) {
-        const time = oneTimeSlot(pt)?.time || sched?.time || f.ora;
+      const legacyTimes = pt.tipo === 'una_tantum' ? null : legacyTherapyClocks(pt);
+      const doses = schedules.length
+        ? schedules.map((schedule) => ({ schedule, time: schedule.time }))
+        : (legacyTimes?.filter((time) => fasciaFromTime(time) === f.fascia) ?? [f.ora]).map(
+            (time) => ({ schedule: undefined, time }),
+          );
+      for (const { schedule: sched, time: scheduledTime } of doses) {
+        const time = oneTimeSlot(pt)?.time || scheduledTime;
         const bandRecord =
           pt.tipo === 'una_tantum'
             ? dayRecords.get(pt.id)

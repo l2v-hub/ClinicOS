@@ -3,6 +3,7 @@ import type { Operator } from '../ai/auth.js';
 import { assessmentTransaction, lockPatient } from '../assessments/access.js';
 import { isConcurrentWriteConflict } from '../therapies/administration-record.js';
 import { deferredTherapies } from './therapy-selection.js';
+import { parseDischargeTherapy } from './parse-discharge-therapy.js';
 
 export const LEGACY_PAIN_MAX_DRAFTS = 100;
 export const LEGACY_PAIN_MAX_BYTES = 2 * 1024 * 1024;
@@ -36,9 +37,12 @@ export async function patientIntakeReview(patientId: string, actor: Operator) {
       FROM "PatientIntakeDraft"
       WHERE "confirmedPatientId" = ${patientId} AND status = 'confirmed'
       ORDER BY "confirmedAt" DESC NULLS LAST, id DESC`;
-          const [budget] = await tx.$queryRaw<Array<{ count: bigint; bytes: bigint }>>`
+          const [budget] = await tx.$queryRaw<
+            Array<{ count: bigint; bytes: bigint; medications: unknown }>
+          >`
       SELECT COUNT(*)::bigint AS count,
-        COALESCE(SUM(octet_length((data->'dolore')::text)), 0)::bigint AS bytes
+        COALESCE(SUM(octet_length((data->'dolore')::text)), 0)::bigint AS bytes,
+        (SELECT data->'farmaci' FROM "Cartella" WHERE "patientId" = ${patientId}) AS medications
       FROM "PatientIntakeDraft"
       WHERE "confirmedPatientId" = ${patientId} AND status = 'confirmed'
         AND jsonb_typeof(data) = 'object' AND data ? 'dolore'`;
@@ -74,9 +78,61 @@ export async function patientIntakeReview(patientId: string, actor: Operator) {
             },
             select: { id: true },
           });
+          const pendingTherapies = drafts.flatMap((draft) => deferredTherapies(draft.data));
+          const nameKey = (name: string) =>
+            name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('it');
+          const prescriptions = await tx.patientTherapy.findMany({
+            where: { patientId },
+            select: { farmacoNome: true },
+            distinct: ['farmacoNome'],
+          });
+          const registered = new Set(prescriptions.map(({ farmacoNome }) => nameKey(farmacoNome)));
+          const pending = new Set(pendingTherapies.map(({ name }) => nameKey(name)));
+          if (Array.isArray(budget.medications)) {
+            for (const candidate of budget.medications) {
+              if (!candidate || typeof candidate !== 'object' || candidate.stato !== 'attivo')
+                continue;
+              const legacy = candidate as Record<string, unknown>;
+              const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+              const name = text(legacy.nome);
+              if (!name || registered.has(nameKey(name)) || pending.has(nameKey(name))) continue;
+              pendingTherapies.push({
+                name,
+                dose: text(legacy.dose),
+                route: text(legacy.via),
+                frequency: text(legacy.frequenza),
+                times: [],
+                notes: text(legacy.note),
+                reason:
+                  'Farmaco conservato nella cartella precedente. Verifica e registra la prescrizione.',
+              });
+              pending.add(nameKey(name));
+            }
+          }
+          if (!pendingTherapies.length && !prescriptions.length) {
+            const source = await tx.patientNarrativeSection.findUnique({
+              where: { patientId_sectionKey: { patientId, sectionKey: 'THERAPY' } },
+              select: { originalText: true, reviewedText: true },
+            });
+            const retainedText = source?.reviewedText ?? source?.originalText;
+            if (retainedText) {
+              pendingTherapies.push(
+                ...parseDischargeTherapy(retainedText).map((row) => ({
+                  name: row.farmacoNome || 'Farmaco da verificare',
+                  dose: [row.quantita, row.dosaggio].filter(Boolean).join(' · '),
+                  route: row.viaSomministrazione,
+                  frequency: row.giorni.join(', '),
+                  times: row.orari,
+                  notes: row.originalText,
+                  reason:
+                    'Riportata nella lettera. Verifica e registra la prescrizione nella cartella.',
+                })),
+              );
+            }
+          }
           return {
             draftId: drafts[0]?.id ?? null,
-            deferredTherapies: drafts.flatMap((draft) => deferredTherapies(draft.data)),
+            deferredTherapies: pendingTherapies,
             sourceDocumentIds: documents.map((document) => document.id),
             ...legacy,
           };

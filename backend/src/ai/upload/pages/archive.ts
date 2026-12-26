@@ -24,6 +24,7 @@ type File = {
   dataBase64: string;
   sortOrder: number;
   sourceManifest: Json;
+  labReport?: Json;
 };
 export type PreparedPageArchive = {
   jobId: string;
@@ -79,6 +80,13 @@ export async function preparePageArchive(
       sourceManifest: { version: 1, kind: 'original', documentId: doc.id, ...source },
     });
   }
+  const groupResults = object(result)._groups;
+  const laboratoryDrafts = new Map(
+    (Array.isArray(groupResults) ? groupResults : []).map((entry) => {
+      const row = object(entry);
+      return [row.groupId, object(row.labReport)] as const;
+    }),
+  );
   for (const group of [...m.groups].sort((a, b) => a.sortOrder - b.sortOrder)) {
     const bytes = await groupPdf(m, group.id, async (id) => {
       const document = byId.get(id);
@@ -90,7 +98,9 @@ export async function preparePageArchive(
         );
       return document;
     });
+    const labReport = laboratoryDrafts.get(group.id);
     files.push({
+      ...(labReport?.status === 'draft' ? { labReport } : {}),
       id: `import-group-${jobId}-${group.id}`,
       originalName: `${group.label}.pdf`,
       mimeType: 'application/pdf',
@@ -153,8 +163,9 @@ export async function persistPageArchive(
   const ids = prepared.files.map((f) => f.id);
   await tx.patientDocument.createMany({
     skipDuplicates: true,
-    data: prepared.files.map((file) => ({
+    data: prepared.files.map(({ labReport, ...file }) => ({
       ...file,
+      ...(labReport ? { labReport: jsonInput(labReport) } : {}),
       patientId,
       importJobId: prepared.jobId,
       createdById,

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import app from '../backend/src/app.js';
 import { getPatientLabResults } from '../backend/src/ai/gateway/services.js';
@@ -39,11 +40,29 @@ const runtime = createServer(async (req, res) => {
     job.attempt = 1;
     job.data =
       input.mode === 'ocr'
-        ? { rawText: 'Creatinina 1,20 mg/dL 0,7–1,3' }
+        ? {
+            rawText:
+              'Prelievo 07/11/2026\nCreatinina 1,20 mg/dL 0,7–1,3\nPrelievo 08/11/2026\nCreatinina 1,31 mg/dL 0,7–1,3',
+          }
         : {
-            date: '2026-11-07',
+            date: '',
             rows: [
-              { name: 'Creatinina', value: '1,20', unit: 'mg/dL', reference: '0,7–1,3', line: 1 },
+              {
+                name: 'Creatinina',
+                value: '1,20',
+                unit: 'mg/dL',
+                reference: '0,7–1,3',
+                line: 2,
+                date: '2026-11-07',
+              },
+              {
+                name: 'Creatinina',
+                value: '1,31',
+                unit: 'mg/dL',
+                reference: '0,7–1,3',
+                line: 4,
+                date: '2026-11-08',
+              },
             ],
           };
   }
@@ -104,6 +123,55 @@ try {
   assert.equal(manual.status, 201, await manual.clone().text());
   const prescription = await manual.json();
   assert.equal(prescription.schedules[0].time, '21:00');
+  await prisma.patientTherapy.update({
+    where: { id: prescription.id },
+    data: { fasceSera: false, fasceMattina: true },
+  });
+  const retainedClock = await prisma.patientTherapy.create({
+    data: {
+      patientId,
+      farmacoNome: 'QA Orario storico',
+      dosaggio: '1 goccia',
+      dataInizio: '2026-11-07',
+      orarioSpecifico: '8:15,21:30',
+    },
+  });
+  const slots = await fetch(`${root}/therapy-slots/page?date=2026-11-07`, {
+    headers: headers(patientId),
+  });
+  assert.equal(slots.status, 200, await slots.clone().text());
+  const administrations = (await slots.json()).slots.flatMap((slot) =>
+    slot.patients.flatMap((patient) => patient.administrations ?? []),
+  );
+  for (const [therapyId, times] of [
+    [prescription.id, ['21:00']],
+    [retainedClock.id, ['08:15', '21:30']],
+  ]) {
+    assert.deepEqual(
+      administrations.filter((row) => row.therapyId === therapyId).map((row) => row.scheduledTime),
+      times,
+    );
+  }
+  await prisma.cartella.create({
+    data: {
+      patientId,
+      data: {
+        farmaci: [
+          { nome: 'QA Solo cartella', stato: 'attivo', dose: '1 goccia', frequenza: '20:00' },
+          { nome: 'QA Manuale', stato: 'attivo' },
+          { nome: 'QA Sospeso', stato: 'sospeso' },
+        ],
+      },
+    },
+  });
+  const retainedTherapy = await fetch(`${root}/patients/${patientId}/intake-review`, {
+    headers: headers(patientId),
+  });
+  assert.equal(retainedTherapy.status, 200, await retainedTherapy.clone().text());
+  assert.deepEqual(
+    (await retainedTherapy.json()).deferredTherapies.map((row) => row.name),
+    ['QA Solo cartella'],
+  );
   const incomplete = await prisma.patientTherapy.create({
     data: {
       patientId,
@@ -122,17 +190,39 @@ try {
     (await review.json()).items.map((item) => item.id),
     [incomplete.id],
   );
-  const doc = await prisma.patientDocument.create({
+  const original = Buffer.from('%PDF-1.4\n');
+  const hash = createHash('sha256').update(original).digest('hex');
+  const retained = await prisma.patientIntakeDocument.create({
     data: {
       patientId,
-      originalName: 'Analisi sintetiche.pdf',
-      mimeType: 'application/pdf',
-      sizeBytes: 9,
-      sha256: 'synthetic',
-      dataBase64: 'JVBERi0xLjQK',
-      documentType: 'esame',
+      fileName: 'Dimissione sintetica.pdf',
+      fileType: 'application/pdf',
+      fileData: original.toString('base64'),
+      status: 'applied',
     },
   });
+  const migration = await readFile(
+    new URL(
+      '../prisma/migrations/20261228120000_recover_confirmed_intake_originals/migration.sql',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  try {
+    await prisma.$executeRawUnsafe(migration);
+    await prisma.$executeRawUnsafe(migration);
+    const archive = await fetch(`${root}/patients/${patientId}/documents`, {
+      headers: headers(patientId),
+    });
+    assert.equal(archive.status, 200, await archive.clone().text());
+    assert.equal(
+      (await archive.json()).documents.filter((document) => document.sha256 === hash).length,
+      1,
+    );
+  } finally {
+    await prisma.patientIntakeDocument.delete({ where: { id: retained.id } });
+  }
+  const doc = { id: `legacy-intake-${retained.id}` };
   const path = (pid, action) => `${root}/patients/${pid}/documents/${doc.id}/lab-report/${action}`;
   const post = (pid, action, body) =>
     fetch(path(pid, action), {
@@ -170,7 +260,10 @@ try {
   const results = await getPatientLabResults(patientId, 'creatinina', ctx);
   assert.deepEqual(
     results.data.map(({ date, value, unit }) => [date, value, unit]),
-    [['2026-11-07', '1,20', 'mg/dL']],
+    [
+      ['2026-11-08', '1,31', 'mg/dL'],
+      ['2026-11-07', '1,20', 'mg/dL'],
+    ],
   );
   assert.equal(results.sourceRefs[0].documentId, doc.id);
   const answer = await assistantQuery('Mostra andamento creatinina', ctx, {
@@ -179,14 +272,14 @@ try {
   assert.equal(answer.intent, 'lab_results');
   assert.equal(answer.sources[0].documentId, doc.id);
   assert.ok(
-    answer.blocks?.some((block) => block.type === 'table' && block.rows[0]?.value === '1,20'),
+    answer.blocks?.some((block) => block.type === 'table' && block.rows[0]?.value === '1,31'),
   );
   await assert.rejects(
     () => getPatientLabResults(other, 'creatinina', ctx),
     /not accessible|scope|ambito|autorizz/i,
   );
   console.log(
-    'lab-report-api: draft, explicit confirmation, chart reload and scoped Milo source verified',
+    'lab-report-api: exact slots, recovered original, dated draft and scoped Milo verified',
   );
 } finally {
   await close(api);

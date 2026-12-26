@@ -30,6 +30,7 @@ import {
   PrnIdempotencyConflictError,
   recordPrnAdministration,
 } from '../therapies/prn-administration.js';
+import { normalizedTherapyClockSql } from '../therapies/therapy-query.js';
 import { authzOf } from '../authz/request-context.js';
 import { facilityToday } from '../patients/parameter-reading-input.js';
 
@@ -131,8 +132,8 @@ router.get('/incomplete', async (request, res) => {
             OR EXISTS(SELECT 1 FROM "TherapySchedule" s WHERE s."therapyId" = pt.id AND s.time !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$')
             OR (NOT EXISTS(SELECT 1 FROM "TherapySchedule" s WHERE s."therapyId" = pt.id)
               AND (COALESCE(btrim(pt."orarioSpecifico"), '') = '' OR EXISTS(
-                SELECT 1 FROM regexp_split_to_table(pt."orarioSpecifico", ',') AS clock
-                WHERE btrim(clock) !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$')))
+                SELECT 1 FROM regexp_split_to_table(pt."orarioSpecifico", ',') AS clock(value)
+                WHERE ${normalizedTherapyClockSql(Prisma.sql`clock.value`)} IS NULL)))
           )
       )
       SELECT * FROM incomplete WHERE id > ${cursor ?? ''} ORDER BY id LIMIT 26

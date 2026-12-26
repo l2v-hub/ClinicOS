@@ -1,3 +1,4 @@
+import { LAB_DOCUMENT_TYPES } from '../upload/patient-lab-reports.js';
 // REQ-039: read-only domain services for the AI Data Gateway. These are the ONLY data path for the
 // runtime. No SQL is exposed; every function enforces tenant + patient scope and returns
 // SourceReference-bearing results. All numeric/temporal filtering is deterministic and server-side.
@@ -1260,7 +1261,8 @@ export async function getPatientLabResults(
   const documents = await prisma.patientDocument.findMany({
     where: {
       patientId,
-      documentType: 'esame',
+      assessmentId: null,
+      documentType: { in: LAB_DOCUMENT_TYPES },
       labReport: { path: ['status'], equals: 'confirmed' },
     },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -1272,6 +1274,7 @@ export async function getPatientLabResults(
     .flatMap((doc) => {
       const report = object(doc.labReport);
       if (!Array.isArray(report.rows) || typeof report.date !== 'string') return [];
+      const reportDate = report.date;
       return report.rows
         .map(object)
         .filter(
@@ -1280,7 +1283,7 @@ export async function getPatientLabResults(
             (!filter || normalizeSearchText(row.name).includes(filter)),
         )
         .map((row) => ({
-          date: String(report.date),
+          date: (typeof row.date === 'string' && row.date) || reportDate,
           name: row.name,
           value: row.value,
           unit: row.unit,
