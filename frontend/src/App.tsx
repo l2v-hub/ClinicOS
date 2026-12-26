@@ -3638,7 +3638,7 @@ export default function App({ clinicalWorkspace = false }: { clinicalWorkspace?:
         <div className="main-area-clean">
           {authStatus?.temporaryDemo && (
             <div className="demo-mode-chip" role="status">
-              <strong>{clinicalWorkspace ? 'NUOVA INTERFACCIA' : 'DEMO'}</strong>
+              <strong>DEMO</strong>
               <span>Solo dati sintetici · azioni persistenti</span>
             </div>
           )}

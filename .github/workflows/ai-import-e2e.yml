@@ -177,7 +177,6 @@ jobs:
       # Vite build falls back to the real Railway backend (frontend/src/config.ts) and the
       # browser test silently drives production instead of the mock stack below.
       VITE_API_URL: http://localhost:3001
-      E2E_EXPECT_CLINICAL_WORKSPACE: ${{ (github.head_ref == 'codex/clinical-design-system' || github.ref_name == 'codex/clinical-design-system') && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -205,11 +204,7 @@ jobs:
           ( cd clinicos-ai-runtime && PORT=8000 python -m clinicos_ai.main > /tmp/ai-runtime.log 2>&1 & )
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/v1/runtime/health > /dev/null && { echo "AI runtime healthy"; break; }; sleep 1; done
           node backend/dist/server.js > /tmp/backend.log 2>&1 &
-          if [ "$E2E_EXPECT_CLINICAL_WORKSPACE" = true ]; then
-            VITE_CLINICAL_WORKSPACE=true npm --prefix frontend run dev -- --port 5173 --strictPort > /tmp/frontend.log 2>&1 &
-          else
-            npm --prefix frontend run preview -- --port 5173 --host > /tmp/frontend.log 2>&1 &
-          fi
+          npm --prefix frontend run preview -- --port 5173 --host > /tmp/frontend.log 2>&1 &
           npx --yes wait-on http://localhost:3001/health http://localhost:5173 || sleep 10
       - name: Browser happy-path screenshots
         run: mkdir -p artifacts && node e2e/import-happy-path.mjs artifacts

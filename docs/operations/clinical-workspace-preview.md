@@ -1,10 +1,10 @@
 # Anteprima della nuova interfaccia ClinicOS
 
-Il percorso di collaudo usa la variante completa dell’applicazione sul ramo `codex/clinical-design-system`. La variante con il PDF sintetico rimane disponibile per dimostrare la revisione dopo l’import. La variante completa usa le stesse schermate, chiamate API e regole dei ruoli dell’applicazione.
+Il percorso di collaudo usa la variante completa dell’applicazione di ClinicOS. La variante con il PDF sintetico rimane disponibile per dimostrare la revisione dopo l’import. La variante completa usa le stesse schermate, chiamate API e regole dei ruoli dell’applicazione.
 
 ## Versione attuale e ripristino
 
-L’alias corrente è [ClinicOS](https://clinicos-eosin.vercel.app/). Il riferimento sorgente per il confronto e per il ripristino è il tag `archive/clinicos-current-600e39d`, commit `600e39d3629487b220a619e9ccdb9c4e20877527`. Il deployment verificato è `dpl_2S1rDGxxrY34Lv8uxShtVZiuiite` nel progetto Vercel corrente. Se in futuro la nuova interfaccia venisse promossa, un operatore autorizzato può ripristinare quel deployment dal progetto Vercel, dopo aver verificato la compatibilità con il backend in esercizio. Questo percorso non modifica dati o migrazioni.
+La nuova interfaccia è la build ordinaria di [ClinicOS](https://clinicos-eosin.vercel.app/). Il link `/NewUI` rimanda alla pagina iniziale. La build usa il backend e i profili correnti. Per un ripristino, verificare la compatibilità con il backend in esercizio e selezionare il deployment precedente nel progetto Vercel. Il riferimento storico della versione prima della nuova interfaccia è il tag `archive/clinicos-current-600e39d`.
 
 ## Distribuzione protetta
 
