@@ -1,9 +1,7 @@
 // Phase 5 — voice channel of the AI Assistant (push-to-talk).
 //
-// Mic (explicit tap) → STT → FINAL transcript shown for review (edit / resend / cancel / text) →
-// «Invia» → the SAME submitText the keyboard uses (source 'voice') → Agno → skill → policy +
-// resident scope → preview → UI «Conferma». Voice never confirms: the confirmation stays a button.
-//
+// Mic (explicit tap) → STT → FINAL → same submitText as the keyboard (source 'voice').
+// The server answers reads or prepares a write preview. The confirmation stays a UI event.
 // Transports (chosen by the backend status):
 //  • webrtc (explicit runtime opt-in): ephemeral session from the backend, WebRTC on the
 //    mic stream, PARTIAL deltas shown live (display only), local VAD end of turn → commit → FINAL.
@@ -61,6 +59,7 @@ const STT_ERROR_TEXT: Record<string, string> = {
 const FINAL_TIMEOUT_MS = 15_000;
 /** Delay between the local end of turn and the commit (RTP audio still in flight). */
 const COMMIT_DELAY_MS = 250;
+const REVIEW_KEY = 'clinicos.assistant.reviewVoiceTranscript';
 
 interface Options {
   preview?: AssistantPreview | null;
@@ -79,6 +78,13 @@ export function useVoiceChannel({ residentId, busy, onSubmit, onSwitchToText, pr
   const [status, setStatus] = useState<VoiceStatus | null>(null);
   const [statusError, setStatusError] = useState(false);
   const [spoken, setSpoken] = useState(loadSpokenFeedback);
+  const [reviewTranscript, setReviewTranscript] = useState(() => {
+    try {
+      return window.localStorage.getItem(REVIEW_KEY) === 'on';
+    } catch {
+      return false;
+    }
+  });
   const inFlight = useRef<AbortController | null>(null);
   const captureId = useRef(0);
   const submitted = useRef(false);
@@ -336,20 +342,13 @@ export function useVoiceChannel({ residentId, busy, onSubmit, onSwitchToText, pr
   const spokenKey = useRef('');
   useEffect(() => {
     if (!spoken) return;
-    if (audio.state === 'TRANSCRIPT_READY') {
-      const key = `transcript:${audio.captureId}`;
-      if (spokenKey.current === key) return;
-      spokenKey.current = key;
-      speakFeedback(
-        `Ho capito: ${audio.transcript}. Controlla la trascrizione e premi Invia per preparare l’azione.`,
-      );
-    } else if (audio.state === 'AWAITING_CONFIRMATION' && preview) {
+    if (audio.state === 'AWAITING_CONFIRMATION' && preview) {
       const key = `preview:${preview.previewId}`;
       if (spokenKey.current === key) return;
       spokenKey.current = key;
       speakFeedback(interpretedPreviewSpeech(preview));
     } else if (audio.state !== 'AWAITING_CONFIRMATION') speakStatus(audio.state);
-  }, [audio.state, audio.captureId, audio.transcript, spoken, preview]);
+  }, [audio.state, spoken, preview]);
 
   const available = Boolean(status?.voiceAllowed && status.sttConfigured);
 
@@ -427,6 +426,17 @@ export function useVoiceChannel({ residentId, busy, onSubmit, onSwitchToText, pr
     onSubmit(text);
   }, [audio.state, audio.transcript, audio.residentId, busy, onSubmit]);
 
+  const queuedWhileBusy = useRef<number | null>(null);
+  useEffect(() => {
+    if (audio.state !== 'TRANSCRIPT_READY') return;
+    if (busy || reviewTranscript) {
+      // A concurrent typed turn can change context. Keep that transcript for manual review.
+      queuedWhileBusy.current = audio.captureId;
+      return;
+    }
+    if (queuedWhileBusy.current !== audio.captureId) submit();
+  }, [audio.state, audio.captureId, busy, reviewTranscript, submit]);
+
   const switchToText = useCallback(() => {
     const text = audio.transcript;
     stopAll();
@@ -435,15 +445,39 @@ export function useVoiceChannel({ residentId, busy, onSubmit, onSwitchToText, pr
     onSwitchToText(text);
   }, [audio.transcript, onSwitchToText, stopAll]);
 
-  const onAssistant = useCallback((next: AssistantTurnStatus | 'REQUEST_FAILED') => {
-    dispatch({ type: 'assistant', status: next });
-  }, []);
+  const onAssistant = useCallback(
+    (next: AssistantTurnStatus | 'REQUEST_FAILED', spokenReply?: string) => {
+      const current = currentAudio.current;
+      if (
+        spoken &&
+        spokenReply &&
+        current.state === 'PROCESSING' &&
+        current.residentId === liveResident.current &&
+        (next === 'COMPLETED' || next === 'NEEDS_CLARIFICATION' || next === 'CONTEXT_REQUIRED')
+      )
+        speakFeedback(spokenReply);
+      dispatch({ type: 'assistant', status: next });
+    },
+    [spoken],
+  );
 
   const toggleSpoken = useCallback(() => {
     setSpoken((on) => {
       const next = !on;
       saveSpokenFeedback(next);
       if (!next) stopSpeaking();
+      return next;
+    });
+  }, []);
+
+  const toggleReviewTranscript = useCallback(() => {
+    setReviewTranscript((enabled) => {
+      const next = !enabled;
+      try {
+        window.localStorage.setItem(REVIEW_KEY, next ? 'on' : 'off');
+      } catch {
+        // The current view retains the choice if storage is unavailable.
+      }
       return next;
     });
   }, []);
@@ -466,6 +500,8 @@ export function useVoiceChannel({ residentId, busy, onSubmit, onSwitchToText, pr
     spoken,
     spokenSupported: spokenFeedbackSupported(),
     toggleSpoken,
+    reviewTranscript,
+    toggleReviewTranscript,
     stopSpeaking,
   };
 }

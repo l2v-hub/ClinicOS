@@ -204,12 +204,6 @@ try {
     );
     if (await page.getByTestId('am-mic').count()) {
       await page.getByTestId('am-mic').click();
-      await page.getByTestId('am-voice-transcript').waitFor({ timeout: 45000 });
-      check(
-        'voice transcript shown for review',
-        (await page.getByTestId('am-voice-transcript').inputValue()) === 'iniziamo il giro',
-      );
-      await page.getByTestId('am-voice-send').click();
       await page.getByTestId('am-round').waitFor({ timeout: 15000 });
       check('J dictated «iniziamo il giro» → the same round shortcut as text', true);
       // The voice channel is handed back after a shortcut that opened a panel (QA finding).

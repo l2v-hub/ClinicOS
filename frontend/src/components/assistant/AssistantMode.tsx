@@ -102,7 +102,9 @@ export function AssistantMode({ pageResident, onClose, onOpenClassic, initialDra
   const dialogRef = useRef<HTMLDivElement>(null);
   const residentId = state.resident?.id ?? null;
   /** Latest voice channel callback: server outcome of every turn → audio session state. */
-  const voiceTurn = useRef<(status: AssistantTurnStatus | 'REQUEST_FAILED') => void>(() => {});
+  const voiceTurn = useRef<
+    (status: AssistantTurnStatus | 'REQUEST_FAILED', spokenReply?: string) => void
+  >(() => {});
 
   const refreshSession = useCallback(async (resident: string | null) => {
     // Phase 8: the role home is rebuilt with the session (policy / scope / resident changes apply).
@@ -175,7 +177,7 @@ export function AssistantMode({ pageResident, onClose, onOpenClassic, initialDra
           });
         }
         dispatch({ type: 'response', response });
-        voiceTurn.current(response.status);
+        voiceTurn.current(response.status, source === 'voice' ? response.reply : undefined);
         if (response.status === 'COMPLETED' || response.status === 'DENIED') {
           // Capabilities may have changed (e.g. revocation): refresh skills/starters from the server.
           void refreshSession(contextId);

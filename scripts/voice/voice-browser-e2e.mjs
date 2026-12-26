@@ -120,10 +120,19 @@ async function launch(fixture, { grantMic = true } = {}) {
   return chromium.launch({ args: flags });
 }
 
-async function session(browser, identityName, viewport = { width: 1180, height: 820 }) {
+async function session(
+  browser,
+  identityName,
+  viewport = { width: 1180, height: 820 },
+  { direct = false } = {},
+) {
   const context = await browser.newContext({ viewport, hasTouch: true });
   const page = await context.newPage();
   await page.addInitScript(INIT);
+  if (!direct)
+    await page.addInitScript(() =>
+      localStorage.setItem('clinicos.assistant.reviewVoiceTranscript', 'on'),
+    );
   await page.route('**/__voice-fixtures/**', (route) =>
     route.fulfill({
       status: 200,
@@ -283,27 +292,18 @@ try {
   // ── A — Doctor push-to-talk read ─────────────────────────────────────────────────────────
   {
     const browser = await launch('read-overview.wav');
-    const { page, traffic } = await session(browser, 'Medico 1');
+    const { page, traffic } = await session(browser, 'Medico 1', undefined, { direct: true });
     await openAssistant(page);
     await pickResident(page, 'Neri', 'Neri Dario');
     check('A mic idle and evident before use', (await voiceState(page)) === 'IDLE');
-    const heard = await speak(page, 'A read');
+    const r = await turn(page, () => page.getByTestId('am-mic').click(), 'A voice to result');
     check(
-      'A mic → LISTENING → SPEECH_ACTIVE → TRANSCRIBING → TRANSCRIPT_READY',
-      /LISTENING>SPEECH_ACTIVE>TRANSCRIBING>TRANSCRIPT_READY/.test(heard.log),
-      heard.log,
+      'A final transcript sent once without an intermediate confirmation',
+      traffic.converse.length === 1 && /dimmi tutto/i.test(traffic.converse[0]?.message ?? ''),
     );
     check(
-      'A transcript from the real STT',
-      /dimmi tutto/i.test(heard.transcript),
-      heard.transcript,
-    );
-    check('A nothing sent to the Assistant before «Invia»', traffic.converse.length === 0);
-    await shot(page, 'A-transcript-review');
-    const r = await turn(
-      page,
-      () => page.getByTestId('am-voice-send').click(),
-      'A transcript→result',
+      'A no write preview for a read',
+      !r.preview && !(await page.getByTestId('am-confirm').count()),
     );
     check(
       'A read skill COMPLETED',
@@ -454,7 +454,11 @@ try {
       sttMisses.push({ scenario: 'C', transcript: heard.transcript });
       heard = await speak(page, `C ambiguous (retry ${attempt})`);
     }
-    check('C transcript names Ferri (after «Ripeti» if misheard)', /ferri/i.test(heard.transcript), heard.transcript);
+    check(
+      'C transcript names Ferri (after «Ripeti» if misheard)',
+      /ferri/i.test(heard.transcript),
+      heard.transcript,
+    );
     const r = await turn(
       page,
       () => page.getByTestId('am-voice-send').click(),
@@ -519,7 +523,8 @@ try {
     const { page } = await session(browser, 'Infermiere 1');
     await openAssistant(page);
     await pickResident(page, 'Ferri', 'Ferri Marta');
-    const admins = () => prisma.medicationAdministration.count({ where: { patientId: ferri[0].id } });
+    const admins = () =>
+      prisma.medicationAdministration.count({ where: { patientId: ferri[0].id } });
     const before = await admins();
     const heard = await speak(page, 'D administration');
     check(
@@ -611,7 +616,8 @@ try {
     await pickResident(page, 'Galli', 'Galli Nora');
     await page.getByTestId('am-mic').click();
     await page.waitForFunction(
-      () => document.querySelector('[data-testid="am-mic"]')?.getAttribute('aria-pressed') === 'true',
+      () =>
+        document.querySelector('[data-testid="am-mic"]')?.getAttribute('aria-pressed') === 'true',
     );
     await pickResident(page, 'Conti', 'Conti Nino');
     await page.waitForTimeout(8000); // longer than the fixture: a live capture would have uploaded
@@ -622,9 +628,10 @@ try {
     );
     check(
       'H1 every mic track stopped',
-      await page.evaluate(() =>
-        window.__streams.length >= 1 &&
-        window.__streams.every((s) => s.getTracks().every((t) => t.readyState === 'ended')),
+      await page.evaluate(
+        () =>
+          window.__streams.length >= 1 &&
+          window.__streams.every((s) => s.getTracks().every((t) => t.readyState === 'ended')),
       ),
     );
     await browser.close();

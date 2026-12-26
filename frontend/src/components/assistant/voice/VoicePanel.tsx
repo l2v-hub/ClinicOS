@@ -62,7 +62,7 @@ export function VoicePanel({ voice, busy }: { voice: VoiceChannel; busy: boolean
   const { audio } = voice;
   const listening = micOpen(audio.state);
   const showPanel = audio.state !== 'IDLE' || Boolean(audio.notice);
-  if (!showPanel && !voice.spoken) return null;
+  if (!showPanel && !voice.spoken && !voice.available) return null;
   return (
     <section
       className={`am-voice am-voice--${audio.state.toLowerCase()}`}
@@ -89,13 +89,23 @@ export function VoicePanel({ voice, busy }: { voice: VoiceChannel; busy: boolean
             onClick={voice.toggleSpoken}
             title={
               voice.spoken
-                ? 'Disattiva conferme vocali'
-                : 'Leggi ad alta voce trascrizione e anteprima del comando'
+                ? 'Disattiva le risposte vocali'
+                : 'Leggi ad alta voce risposte e anteprime'
             }
             data-testid="am-voice-tts"
           >
             <SpeakerIcon muted={!voice.spoken} />
             <span>{voice.spoken ? 'Voce on' : 'Voce off'}</span>
+          </button>
+        )}
+        {voice.available && (
+          <button
+            type="button"
+            className="ds-btn ds-btn--secondary"
+            aria-pressed={voice.reviewTranscript}
+            onClick={voice.toggleReviewTranscript}
+          >
+            Rivedi trascrizioni
           </button>
         )}
         {capturing(audio.state) && (
@@ -137,8 +147,7 @@ export function VoicePanel({ voice, busy }: { voice: VoiceChannel; busy: boolean
           }}
         >
           <label className="am-voice__review-label" htmlFor="am-voice-transcript">
-            Ho capito questo — correggi se serve, poi invia. Niente viene eseguito senza la tua
-            conferma.
+            Trascrizione da inviare. Puoi correggerla qui.
           </label>
           <textarea
             id="am-voice-transcript"
