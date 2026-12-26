@@ -1,4 +1,8 @@
-import { parseTherapyLine } from '../../../intake/parse-discharge-therapy.js';
+import {
+  hasPrescriptionSignal,
+  therapyTextForProposal,
+  parseTherapyLine,
+} from '../../../intake/parse-discharge-therapy.js';
 import { therapySourceInventory } from '../../../intake/therapy-source-inventory.js';
 import { ImportSessionError, hash, object, type Json } from './model.js';
 
@@ -178,7 +182,7 @@ export function reconcileClinicalExcerpts(
 }
 
 /** Source excerpts remain available even when a dose table cannot yet become a prescription. */
-export function reviewedTherapyRows(review: ClinicalReview): Json[] {
+export function reviewedTherapyRows(review: ClinicalReview, therapyText = ''): Json[] {
   const ordinary = review.excerpts.filter(
     (item) => item.category === 'active' || item.category === 'uncertain',
   );
@@ -250,6 +254,32 @@ export function reviewedTherapyRows(review: ClinicalReview): Json[] {
       importRowKey: hash(['scale', item.page, item.quote]),
       clinicalEvidence: [item],
     });
+  }
+  // The verifier can omit a literal prescription. Recover only explicitly labelled current
+  // sections, with operator review still required and with home excerpts taking priority.
+  const currentLines = therapyTextForProposal(therapyText);
+  const normalizeRow = (text: string) =>
+    normalize(text.trim().replace(/^(?:[-–—•*]+|\d+[.)])\s*/, '')).toLowerCase();
+  const historical = review.excerpts.filter((item) => item.category === 'home');
+  for (const row of therapySourceInventory(currentLines, [])) {
+    const source = normalizeRow(String(row.originalText ?? ''));
+    if (
+      !row.farmacoNome ||
+      !hasPrescriptionSignal(source) ||
+      historical.some((item) =>
+        item.quote.split('\n').some((line) => normalizeRow(line) === source),
+      ) ||
+      rows.some((saved) => {
+        const original = String(saved.originalText ?? '');
+        return (
+          normalizeRow(original) === source ||
+          (saved.doseMode === 'glucose_scale' &&
+            original.split('\n').some((line) => normalizeRow(line) === source))
+        );
+      })
+    )
+      continue;
+    rows.push({ ...row, stato: 'da_verificare' });
   }
   return rows;
 }

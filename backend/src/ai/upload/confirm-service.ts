@@ -256,6 +256,19 @@ async function confirm(
         if (draft && draft.status !== 'draft')
           throw new AiExtractionError('config', 'La bozza non è più confermabile');
         const draftData = reconcileLegacyTherapyInventory(asData(draft?.data), job?.resultData);
+        // A legacy job with therapy evidence must go through the same review as a page job.
+        // Reconciliation above builds the inventory even if a draft has never been opened.
+        if (
+          job &&
+          !draft &&
+          Array.isArray(draftData.terapiaImport) &&
+          draftData.terapiaImport.length
+        )
+          throw new ImportSessionError(
+            409,
+            'draft_required',
+            'La lettera contiene terapie da verificare. Apri la bozza prima di confermare.',
+          );
         if (pendingFieldProposals(draftData) > 0)
           throw new ImportSessionError(
             409,

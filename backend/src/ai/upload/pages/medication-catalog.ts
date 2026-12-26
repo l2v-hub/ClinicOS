@@ -1,24 +1,21 @@
+import { parseTherapyLine } from '../../../intake/parse-discharge-therapy.js';
 import { normalizza } from '../../../services/farmaci/normalizza.js';
 import type { FarmacoTrovato } from '../../../services/farmaci/search-model.js';
 import { type Json } from './model.js';
 
 export function writtenDrugName(source: string): string {
-  return (
-    source
-      .trim()
-      .replace(/^(?:[-–•*]+|\d+[.)])\s*/u, '')
-      .match(/^[\p{L}][\p{L}\d'-]*/u)?.[0] ?? ''
-  );
+  return parseTherapyLine(source).farmacoNome;
 }
 
 export function exactProduct(
   source: string,
   candidates: FarmacoTrovato[],
   hasMore: boolean,
+  parsedName = writtenDrugName(source),
 ): FarmacoTrovato | undefined {
   if (hasMore) return;
   const aic = source.match(/\bAIC\s*[:.]?\s*(\d{9})\b/i)?.[1];
-  const name = normalizza(writtenDrugName(source));
+  const name = normalizza(parsedName);
   const exact = candidates.filter((drug) =>
     aic ? drug.aic === aic : normalizza(drug.denominazione).split(' ')[0] === name,
   );
@@ -92,37 +89,20 @@ export function attachMedicationGate(row: Json, value: Json, rcpText: string, ai
 /** Fill only fields supported by an explicit administration phrase in the letter. */
 export function modelMedicationRow(row: Json): Json {
   const source = String(row.originalText ?? '');
-  const name = writtenDrugName(source);
+  const parsed = parseTherapyLine(source);
+  const name = parsed.farmacoNome || String(row.farmacoNome ?? '').trim();
   if (!name || (row.doseMode === 'glucose_scale' && !row.farmacoNome)) return row;
   const modeled = { ...row, farmacoNome: name };
   if (row.doseMode === 'glucose_scale') return modeled;
-  const administration = [
-    ...source.matchAll(
-      /\b(\d+(?:[.,]\d+)?\s*(?:cpr|cps|cp|compress[ae]|capsul[ae]|gocci[ae]|misurin[oi]|bust(?:ina|ine|a|e)|cerott[oi]))\b(?=\s+(?:ore\b|alle\b|al bisogno\b|a digiuno\b|transdermic\w*\s+da cambiare\b))/gi,
-    ),
-  ].at(-1);
-  if (!administration || administration.index === undefined) return modeled;
-  const packaging = source.slice(0, administration.index);
-  const schedule = source.slice(administration.index + administration[0].length);
-  const prn = /\bal bisogno\b/i.test(schedule);
-  const replacement = /\b(?:ultimo cambio|ultima sostituzione)\b/i.test(schedule);
-  const eye =
-    /\b(?:COLL|OFT|OC|COLLIRIO)\b/i.test(packaging) && /\bgocci[ae]\b/i.test(administration[0]);
-  const strength = packaging.match(
-    /\d+(?:[.,]\d+)?\s*%\s*\+\s*\d+(?:[.,]\d+)?\s*%|\d+(?:[.,]\d+)?\s*(?:MCG\s*\/\s*(?:ORA|H)|MGR?)/i,
-  )?.[0];
+  if (!parsed.quantita) return modeled;
   return {
     ...modeled,
-    quantita: administration[0],
-    dosaggio: strength ?? (/\b\d+(?:[.,]\d+)?\s*ML\b/i.test(packaging) ? '' : row.dosaggio),
-    viaSomministrazione: eye ? 'OFT' : row.viaSomministrazione,
-    orari:
-      prn || replacement
-        ? []
-        : [...schedule.matchAll(/\b(\d{1,2}:\d{2})\b/g)].map((match) => match[1].padStart(5, '0')),
-    ...(prn ? { tipo: 'al_bisogno' } : {}),
-    note: schedule.trim().replace(/^[\s:;]+/, ''),
-    // This proposal remains explicitly reviewed until the final operational mapping has been checked.
+    quantita: parsed.quantita,
+    dosaggio: parsed.dosaggio,
+    viaSomministrazione: parsed.viaSomministrazione || row.viaSomministrazione,
+    orari: parsed.orari,
+    ...(parsed.tipo ? { tipo: parsed.tipo } : {}),
+    note: parsed.note || row.note,
     stato: 'da_verificare',
   };
 }
