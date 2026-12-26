@@ -503,7 +503,13 @@ ${JSON.stringify(interpretation)}`,
             cached.pageOffsets ?? offsets,
           );
       // Checkpoint separately so an unavailable optional lab review never holds up admission.
-      if (rawText.length <= 90_000) {
+      // A result may be numeric or qualitative, and can appear anywhere in the letter.
+      if (
+        rawText.length <= 90_000 &&
+        /[0-9]|\b(?:laboratorio|referto|ematochimic\w*|positiv\w*|negativ\w*|reattiv\w*|rilevat\w*|crescita|assente|presente)\b/i.test(
+          rawText,
+        )
+      ) {
         const { lines, schema, prompt } = labExtractionInput(rawText);
         const labs = await unit(
           'extraction',
