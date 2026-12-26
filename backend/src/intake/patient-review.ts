@@ -37,9 +37,12 @@ export async function patientIntakeReview(patientId: string, actor: Operator) {
       FROM "PatientIntakeDraft"
       WHERE "confirmedPatientId" = ${patientId} AND status = 'confirmed'
       ORDER BY "confirmedAt" DESC NULLS LAST, id DESC`;
-          const [budget] = await tx.$queryRaw<Array<{ count: bigint; bytes: bigint }>>`
+          const [budget] = await tx.$queryRaw<
+            Array<{ count: bigint; bytes: bigint; medications: unknown }>
+          >`
       SELECT COUNT(*)::bigint AS count,
-        COALESCE(SUM(octet_length((data->'dolore')::text)), 0)::bigint AS bytes
+        COALESCE(SUM(octet_length((data->'dolore')::text)), 0)::bigint AS bytes,
+        (SELECT data->'farmaci' FROM "Cartella" WHERE "patientId" = ${patientId}) AS medications
       FROM "PatientIntakeDraft"
       WHERE "confirmedPatientId" = ${patientId} AND status = 'confirmed'
         AND jsonb_typeof(data) = 'object' AND data ? 'dolore'`;
@@ -76,8 +79,6 @@ export async function patientIntakeReview(patientId: string, actor: Operator) {
             select: { id: true },
           });
           const pendingTherapies = drafts.flatMap((draft) => deferredTherapies(draft.data));
-          const [chart] = await tx.$queryRaw<Array<{ medications: unknown }>>`
-            SELECT data->'farmaci' AS medications FROM "Cartella" WHERE "patientId" = ${patientId}`;
           const nameKey = (name: string) =>
             name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('it');
           const prescriptions = await tx.patientTherapy.findMany({
@@ -87,8 +88,8 @@ export async function patientIntakeReview(patientId: string, actor: Operator) {
           });
           const registered = new Set(prescriptions.map(({ farmacoNome }) => nameKey(farmacoNome)));
           const pending = new Set(pendingTherapies.map(({ name }) => nameKey(name)));
-          if (Array.isArray(chart?.medications)) {
-            for (const candidate of chart.medications) {
+          if (Array.isArray(budget.medications)) {
+            for (const candidate of budget.medications) {
               if (!candidate || typeof candidate !== 'object' || candidate.stato !== 'attivo')
                 continue;
               const legacy = candidate as Record<string, unknown>;
