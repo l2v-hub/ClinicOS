@@ -3,6 +3,7 @@ import type { Operator } from '../ai/auth.js';
 import { assessmentTransaction, lockPatient } from '../assessments/access.js';
 import { isConcurrentWriteConflict } from '../therapies/administration-record.js';
 import { deferredTherapies } from './therapy-selection.js';
+import { parseDischargeTherapy } from './parse-discharge-therapy.js';
 
 export const LEGACY_PAIN_MAX_DRAFTS = 100;
 export const LEGACY_PAIN_MAX_BYTES = 2 * 1024 * 1024;
@@ -74,9 +75,34 @@ export async function patientIntakeReview(patientId: string, actor: Operator) {
             },
             select: { id: true },
           });
+          const pendingTherapies = drafts.flatMap((draft) => deferredTherapies(draft.data));
+          if (
+            !pendingTherapies.length &&
+            !(await tx.patientTherapy.count({ where: { patientId } }))
+          ) {
+            const source = await tx.patientNarrativeSection.findUnique({
+              where: { patientId_sectionKey: { patientId, sectionKey: 'THERAPY' } },
+              select: { originalText: true, reviewedText: true },
+            });
+            const retainedText = source?.reviewedText ?? source?.originalText;
+            if (retainedText) {
+              pendingTherapies.push(
+                ...parseDischargeTherapy(retainedText).map((row) => ({
+                  name: row.farmacoNome || 'Farmaco da verificare',
+                  dose: [row.quantita, row.dosaggio].filter(Boolean).join(' · '),
+                  route: row.viaSomministrazione,
+                  frequency: row.giorni.join(', '),
+                  times: row.orari,
+                  notes: row.originalText,
+                  reason:
+                    'Riportata nella lettera. Verifica e registra la prescrizione nella cartella.',
+                })),
+              );
+            }
+          }
           return {
             draftId: drafts[0]?.id ?? null,
-            deferredTherapies: drafts.flatMap((draft) => deferredTherapies(draft.data)),
+            deferredTherapies: pendingTherapies,
             sourceDocumentIds: documents.map((document) => document.id),
             ...legacy,
           };

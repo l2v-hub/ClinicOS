@@ -225,7 +225,16 @@ export function buildPatientTherapyDay(
     }
 
     const raw = therapy.orarioSpecifico;
-    const times = raw?.trim() ? [...new Set(raw.split(',').map((time) => time.trim()))] : [];
+    const times = raw?.trim()
+      ? [
+          ...new Set(
+            raw.split(',').map((time) => {
+              const clock = time.trim();
+              return /^\d:[0-5]\d$/.test(clock) ? clock.padStart(5, '0') : clock;
+            }),
+          ),
+        ]
+      : [];
     if (!times.length) {
       warn(fasciaDescription(therapy));
       continue;

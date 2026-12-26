@@ -6,6 +6,7 @@ import type { TherapyDueItem, TherapyToVerifyItem } from '../ai/assistant/facili
 import { scheduleDoseLabel } from '../lib/therapy-dose.js';
 import {
   therapyBandEnabledSql,
+  therapyBandScheduleSql,
   normalizedTherapyClockSql,
   oneTimeVerificationWhereSql,
   recordedOneTimeOutcomeSql,
@@ -84,10 +85,7 @@ export async function findTherapiesDue(
         p."lastName",
         band.fascia,
         COALESCE(CASE WHEN pt.tipo = 'una_tantum' THEN ${normalizedTherapyClockSql()} ELSE schedule.time END, band."defaultTime") AS "scheduledTime",
-        (
-          SELECT count(*)::int FROM "TherapySchedule" bs
-          WHERE bs."therapyId" = pt.id AND bs.fascia = band.fascia
-        ) AS "bandDoses",
+        count(schedule.time) OVER (PARTITION BY pt.id, band.fascia)::int AS "bandDoses",
         schedule."quantityNumerator",
         schedule."quantityDenominator",
         schedule."administrationUnit",
@@ -103,16 +101,7 @@ export async function findTherapiesDue(
           ('sera', '20:00', pt."fasceSera"),
           ('notte', '22:00', pt."fasceNotte")
       ) AS band(fascia, "defaultTime", enabled)
-      LEFT JOIN LATERAL (
-        SELECT
-          ts.time,
-          ts."quantityNumerator",
-          ts."quantityDenominator",
-          ts."administrationUnit"
-        FROM "TherapySchedule" ts
-        WHERE ts."therapyId" = pt.id AND ts.fascia = band.fascia
-        ORDER BY ts.time ASC, ts.id ASC
-      ) schedule ON TRUE
+      ${therapyBandScheduleSql()}
       LEFT JOIN LATERAL (
         SELECT r.numero, b.label AS "bedLabel"
         FROM "PatientRoomAssignment" pra

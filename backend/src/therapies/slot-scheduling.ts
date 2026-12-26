@@ -43,12 +43,24 @@ export function oneTimeSlot(therapy: {
   return { fascia: fasciaFromTime(time), time };
 }
 
-export function therapyBandEnabled(
-  therapy: Parameters<typeof oneTimeSlot>[0],
-  fascia: string,
-  legacyEnabled: boolean,
-): boolean {
-  return therapy.tipo === 'una_tantum' ? oneTimeSlot(therapy)?.fascia === fascia : legacyEnabled;
+type BandTherapy = Parameters<typeof oneTimeSlot>[0] & { orarioSpecifico?: string | null };
+
+/** Older prescriptions can carry exact times without structured quantities. */
+export function legacyTherapyClocks(therapy: BandTherapy): string[] | null {
+  if (!therapy.orarioSpecifico?.trim() || therapy.schedules?.length) return null;
+  const times = therapy.orarioSpecifico
+    .split(',')
+    .flatMap((value) => normalizeTherapyClock(value) ?? []);
+  return [...new Set(times)].sort();
+}
+
+export function therapyBandEnabled(therapy: BandTherapy, fascia: string, legacyEnabled: boolean) {
+  if (therapy.tipo === 'una_tantum') return oneTimeSlot(therapy)?.fascia === fascia;
+  if (therapy.schedules?.length)
+    return therapy.schedules.some((schedule) => schedule.fascia === fascia);
+  return (
+    legacyTherapyClocks(therapy)?.some((time) => fasciaFromTime(time) === fascia) ?? legacyEnabled
+  );
 }
 
 // La fascia e' un raggruppamento (mattina/pranzo/...), ma l'agenda posiziona/etichetta la card

@@ -3,11 +3,17 @@ import type { Operator } from '../ai/auth.js';
 import { AppointmentListInputError, parseIsoCalendarDate } from '../appointments/list-query.js';
 import {
   MAX_THERAPY_SCHEDULES,
+  fasciaFromTime,
   scheduleDoseLabel,
   type ScheduleInput,
 } from '../lib/therapy-dose.js';
 import { therapyWhereForDate } from './therapy-query.js';
-import { normalizeTherapyClock, oneTimeSlot, therapyBandEnabled } from './slot-scheduling.js';
+import {
+  legacyTherapyClocks,
+  normalizeTherapyClock,
+  oneTimeSlot,
+  therapyBandEnabled,
+} from './slot-scheduling.js';
 import { hasFacilityPatientScope } from '../patients/patient-scope.js';
 import {
   extraDoseLabel,
@@ -218,6 +224,7 @@ export async function resolveAuthoritativeTherapy(
       farmacoNome: true,
       tipo: true,
       orarioSomministrazione: true,
+      orarioSpecifico: true,
       dosaggio: true,
       viaSomministrazione: true,
       giorniSettimana: true,
@@ -255,13 +262,20 @@ export async function resolveAuthoritativeTherapy(
     );
   const single = oneTimeSlot(therapy);
   if (therapy.tipo === 'una_tantum' && !single) throw new TherapyNotDueError();
-  const fallbackTime = single?.time || FALLBACK_TIMES[input.fascia];
+  const legacyTimes = single ? null : legacyTherapyClocks(therapy);
+  const bandClocks = legacyTimes?.filter((time) => fasciaFromTime(time) === input.fascia);
+  const fallbackTime =
+    single?.time ||
+    (input.scheduledTime && bandClocks?.includes(input.scheduledTime)
+      ? input.scheduledTime
+      : bandClocks?.[0]) ||
+    FALLBACK_TIMES[input.fascia];
   const schedules = (therapy.schedules as ScheduleInput[])
     .map((s) =>
       therapy.tipo === 'una_tantum' ? { ...s, time: normalizeTherapyClock(s.time) ?? s.time } : s,
     )
     .filter((s) => s.fascia === input.fascia);
-  if (!input.scheduledTime && schedules.length > 1)
+  if (!input.scheduledTime && (schedules.length > 1 || (bandClocks?.length ?? 0) > 1))
     throw new TherapyWriteInputError(
       'Seleziona l’orario esatto della dose: questa fascia contiene più somministrazioni',
     );
@@ -280,8 +294,7 @@ export async function resolveAuthoritativeTherapy(
       (schedules.length === 0 && input.scheduledTime !== fallbackTime))
   )
     throw new TherapyNotDueError();
-  // The read model creates slots from the fascia flags. A write must be accepted only for an
-  // administration the operator could actually see in that same read model.
+  // Enforce the same scheduled bands used by the ward read model.
   if (!therapyBandEnabled(therapy, input.fascia, therapy[flag])) throw new TherapyNotDueError();
   let conditionalDose: number | null = null;
   let doseContext: AuthoritativeTherapyAdministration['doseContext'];

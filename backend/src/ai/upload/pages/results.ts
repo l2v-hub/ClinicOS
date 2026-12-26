@@ -26,6 +26,7 @@ export type GroupResult = {
   _sections: unknown;
   clinicalReview?: ClinicalReview;
   medicationRows?: Json[];
+  labReport?: Json;
 };
 export type ConflictSource = {
   groupId: string;

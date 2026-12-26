@@ -2576,7 +2576,12 @@ export function PatientDetail({
           />
         )}
         {current === 'terapia-farmacologica' && (
-          <PatientIntakeReview state={intakeReview.state} onRetry={intakeReview.retry} />
+          <PatientIntakeReview
+            state={intakeReview.state}
+            onRetry={intakeReview.retry}
+            onAdd={() => setTherapyTarget({ subView: 'nuova', requestId: performance.now() })}
+            onOpenDocuments={() => switchTab('documenti')}
+          />
         )}
         {current === 'moduli' && (
           <AssessmentCatalog
