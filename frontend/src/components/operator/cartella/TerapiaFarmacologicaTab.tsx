@@ -94,7 +94,8 @@ interface Props {
    * Accesso diretto: vista (nuova o del ciclo 1), giorno, fascia e farmaco su cui atterrare; un
    * nuovo `requestId` riapplica lo stesso bersaglio.
    */
-  therapyTarget?: TherapyTarget & { requestId: number; prefill?: TherapyFormValue };
+  therapyTarget?: TherapyTarget & { requestId: number };
+  therapyPrefill?: TherapyFormValue;
   onPrescriptionSaved?: () => void;
   /** Current chart allergy revision; invalidates acknowledgement without losing the draft. */
   allergyRevision?: string;
@@ -126,6 +127,7 @@ export function TerapiaFarmacologicaTab({
   operatoreNome,
   focusTherapyId,
   therapyTarget,
+  therapyPrefill,
   onPrescriptionSaved,
   allergyRevision = '',
   admissionDate,
@@ -408,10 +410,10 @@ export function TerapiaFarmacologicaTab({
     heading.scrollIntoView({ block: 'center', behavior: 'instant' });
   }, [showForm, editId, view, canUpdateTherapy]);
   useEffect(() => {
-    if (!therapyTarget?.prefill || view !== 'nuova' || !showForm) return;
+    if (!therapyPrefill || view !== 'nuova' || !showForm) return;
     const heading = formShellRef.current?.querySelector<HTMLElement>('h2');
     heading?.focus();
-  }, [therapyTarget, view, showForm]);
+  }, [therapyTarget?.requestId, therapyPrefill, view, showForm]);
   const formIssues = showForm && saveAttempted ? therapyFormIssues(form) : [];
   const resetSaveFeedback = () => {
     setSaveAttempted(false);
@@ -661,8 +663,7 @@ export function TerapiaFarmacologicaTab({
     });
     setView(landing.view);
     if (landing.historyStatus) setHistoryStatus(landing.historyStatus);
-    if (landing.view === 'nuova' && (therapyTarget.prefill || !showForm))
-      openAdd(therapyTarget.prefill);
+    if (landing.view === 'nuova' && (therapyPrefill || !showForm)) openAdd(therapyPrefill);
     setCalendarFocus(
       landing.openDose && (therapyTarget.date || therapyTarget.fascia)
         ? {

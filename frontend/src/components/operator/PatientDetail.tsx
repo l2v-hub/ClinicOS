@@ -2660,6 +2660,7 @@ export function PatientDetail({
               therapyFocus?.patientId === paziente.id ? therapyFocus.therapyId : undefined
             }
             therapyTarget={therapyTarget ?? undefined}
+            therapyPrefill={therapyTarget?.prefill}
             onPrescriptionSaved={intakeReview.retry}
             allergyRevision={JSON.stringify([cartella.allergieStatus, cartella.allergie ?? []])}
             admissionDate={

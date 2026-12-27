@@ -21,7 +21,8 @@ type TherapyEditorProps = SectionProps<TherapyFormValue[]> & {
   /** Diario terapia: riga da mettere a fuoco nella cartella (se non c'e', nessun errore). */
   focusTherapyId?: string;
   /** Accesso diretto: sotto-vista, giorno e farmaco da aprire (nuovo requestId = riapplica). */
-  therapyTarget?: TherapyTarget & { requestId: number; prefill?: TherapyFormValue };
+  therapyTarget?: TherapyTarget & { requestId: number };
+  therapyPrefill?: TherapyFormValue;
   onPrescriptionSaved?: () => void;
   allergyRevision?: string;
   admissionDate?: string;
@@ -36,6 +37,7 @@ export function TherapyEditor({
   therapyCorrection,
   focusTherapyId,
   therapyTarget,
+  therapyPrefill,
   onPrescriptionSaved,
   allergyRevision,
   admissionDate,
@@ -48,6 +50,7 @@ export function TherapyEditor({
           operatoreNome={operatoreNome ?? ''}
           focusTherapyId={focusTherapyId}
           therapyTarget={therapyTarget}
+          therapyPrefill={therapyPrefill}
           onPrescriptionSaved={onPrescriptionSaved}
           allergyRevision={allergyRevision}
           admissionDate={admissionDate}
