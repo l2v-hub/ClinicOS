@@ -184,7 +184,7 @@ try {
       patientId,
       sectionKey: 'THERAPY',
       originalText:
-        'Terapia domiciliare\nGAMMA CPR 10 MG (OS) 1 Cpr ore 18:00\nPiano terapeutico\nALFA CPR 500 MG (OS) 1 Cpr ore 08:00 e 20:00',
+        'Terapia domiciliare\nGAMMA CPR 10 MG (OS) 1 Cpr ore 18:00\nPiano terapeutico\nALFA CPR 500 MG (OS) 1 Cpr ore 08:00 e 20:00\nDELTA CPR 50 MG (OS) 1 Cpr ore 20:00 NON SOMMINISTRARE',
     },
   });
   const planned = await fetch(`${root}/patients/${patientId}/intake-review`, {
@@ -193,6 +193,7 @@ try {
   assert.equal(planned.status, 200);
   const reviewRows = (await planned.json()).deferredTherapies;
   assert.ok(!reviewRows.some((row) => row.name === 'GAMMA'));
+  assert.ok(!reviewRows.some((row) => row.name === 'DELTA' && row.proposal));
   const alpha = reviewRows.find((row) => row.name === 'ALFA');
   assert.deepEqual(alpha?.proposal.orari, ['08:00', '20:00']);
   assert.equal(alpha.proposal.quantita, '1 Cpr');

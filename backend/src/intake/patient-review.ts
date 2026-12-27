@@ -128,15 +128,6 @@ export async function patientIntakeReview(
             const clocks = recorded.get(nameKey(name));
             return !clocks || times.some((clock) => !clocks.has(clock));
           };
-          for (const row of pendingTherapies) {
-            if (row.proposal) {
-              const matches = prescriptions.filter(
-                (item) => nameKey(item.farmacoNome) === nameKey(row.name),
-              );
-              if (matches.length === 1) row.existingTherapyId = matches[0].id;
-              if (matches.length > 1) delete row.proposal;
-            }
-          }
           const seen = new Set(
             pendingTherapies.map(({ name, times }) =>
               JSON.stringify([nameKey(name), [...times].sort()]),
@@ -176,7 +167,7 @@ export async function patientIntakeReview(
               frequency: row.giorni.join(', '),
               times: row.orari,
               notes: row.originalText,
-              proposal: row,
+              ...(row.stato === 'ok' ? { proposal: row } : {}),
               reason:
                 'Nel piano terapeutico scritto. Confronta la prescrizione registrata prima di confermare.',
             });
@@ -202,21 +193,34 @@ export async function patientIntakeReview(
                   normalizeTherapyClock(clock)!,
                 ),
               ];
+              const clocks = [...new Set(times)].sort();
+              const parsed = parseTherapyLine(
+                [
+                  name,
+                  text(legacy.dose),
+                  text(legacy.via),
+                  clocks.length ? `ore ${clocks.join(' e ')}` : '',
+                  text(legacy.note),
+                ]
+                  .filter(Boolean)
+                  .join(' '),
+              );
               add({
                 name,
                 dose: text(legacy.dose),
                 route: text(legacy.via),
                 frequency,
-                times: [...new Set(times)].sort(),
-                proposal: {
-                  ...parseTherapyLine(
-                    [name, text(legacy.dose), text(legacy.via)].filter(Boolean).join(' '),
-                  ),
-                  farmacoNome: name,
-                  orari: [...new Set(times)].sort(),
-                  viaSomministrazione: text(legacy.via),
-                  note: text(legacy.note),
-                },
+                times: clocks,
+                ...(parsed.stato === 'ok'
+                  ? {
+                      proposal: {
+                        ...parsed,
+                        farmacoNome: name,
+                        orari: clocks,
+                        note: text(legacy.note),
+                      },
+                    }
+                  : {}),
                 notes: text(legacy.note),
                 reason:
                   'Farmaco conservato nella cartella precedente. Verifica e registra la prescrizione.',
