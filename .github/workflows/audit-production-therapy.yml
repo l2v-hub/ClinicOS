@@ -39,5 +39,8 @@ jobs:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
           RAILWAY_SERVICE: ${{ vars.RAILWAY_SERVICE }}
         run: |
-          set -o pipefail
-          node scripts/maintenance/production-therapy-audit.mjs 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          status=0
+          receipt="$(node scripts/maintenance/production-therapy-audit.mjs 2>&1)" || status=$?
+          printf '%s\n' "$receipt" >> "$GITHUB_STEP_SUMMARY"
+          printf '::notice title=Production therapy audit::%s\n' "$receipt"
+          exit "$status"
