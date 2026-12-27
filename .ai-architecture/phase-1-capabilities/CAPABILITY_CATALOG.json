@@ -3362,7 +3362,7 @@
       "description": "Allega foto/scansione/PDF (≤15 MB, MIME allowlist + verifica dei byte) alla cartella del paziente.",
       "type": "write",
       "feature_ui": "frontend/src/lib/patientDocumentArchiveIO.ts",
-      "entry_point": "POST /patients/:patientId/documents, POST /patients/:patientId/documents/:documentId/lab-report/extract (backend/src/routes/patient-documents.ts)",
+      "entry_point": "POST /patients/:patientId/documents, POST /patients/:patientId/documents/:documentId/lab-report/extract, POST /patients/:patientId/documents/:documentId/therapy-plan/extract (backend/src/routes/patient-documents.ts)",
       "services": [
         "backend/src/routes/patient-documents.ts#MAX_UPLOAD_BYTES",
         "backend/src/routes/patient-documents.ts#ALLOWED_MIME",

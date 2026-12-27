@@ -1,0 +1,46 @@
+name: Audit production therapy coverage
+on:
+  workflow_dispatch:
+    inputs:
+      reviewed_sha:
+        description: Exact reviewed current main SHA
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: production-therapy-audit
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: >-
+      github.repository == 'l2v-hub/ClinicOS' &&
+      github.ref == 'refs/heads/main' &&
+      github.workflow_ref == 'l2v-hub/ClinicOS/.github/workflows/audit-production-therapy.yml@refs/heads/main' &&
+      github.actor == 'l2v-hub' &&
+      github.triggering_actor == github.actor &&
+      inputs.reviewed_sha == github.sha &&
+      github.workflow_sha == github.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Install audit dependencies
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install -g @railway/cli@5.66.0
+      - name: Read aggregate production therapy coverage
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_SERVICE: ${{ vars.RAILWAY_SERVICE }}
+        run: |
+          status=0
+          receipt="$(node scripts/maintenance/production-therapy-audit.mjs 2>&1)" || status=$?
+          printf '%s\n' "$receipt" >> "$GITHUB_STEP_SUMMARY"
+          printf '::notice title=Production therapy audit::%s\n' "$receipt"
+          exit "$status"

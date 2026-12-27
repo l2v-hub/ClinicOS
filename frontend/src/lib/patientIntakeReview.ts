@@ -1,3 +1,4 @@
+import type { DischargeTherapyRow } from '../components/shared/intake/dischargeTherapy';
 import { catalogInstant } from './assessments/assessmentCatalog';
 import { useEffect, useState } from 'react';
 import { useCan } from './capabilities';
@@ -74,11 +75,14 @@ export interface DeferredTherapy {
   times: string[];
   notes: string;
   reason: string;
+  proposal?: DischargeTherapyRow;
+  existingTherapyId?: string;
 }
 export interface PatientIntakeReviewData {
   draftId: string | null;
   deferredTherapies: DeferredTherapy[];
   sourceDocumentIds: string[];
+  therapyPlanDocuments?: Array<{ id: string; originalName: string }>;
   legacyPainDrafts: LegacyPainDraft[] | null;
   legacyPainError: 'intake_review_legacy_pain_too_large' | null;
 }

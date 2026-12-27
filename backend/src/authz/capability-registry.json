@@ -1430,6 +1430,10 @@
         {
           "method": "POST",
           "path": "/patients/:patientId/documents/:documentId/lab-report/extract"
+        },
+        {
+          "method": "POST",
+          "path": "/patients/:patientId/documents/:documentId/therapy-plan/extract"
         }
       ]
     },

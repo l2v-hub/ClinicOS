@@ -57,7 +57,10 @@ export const READ_TOOL_SCHEMA: Array<{ name: string; args: Record<string, string
     args: { patientId: 'string', sectionKey: 'string?', query: 'string' },
   },
   { name: 'search_documents', args: { patientId: 'string?', query: 'string' } },
-  { name: 'get_patient_lab_results', args: { patientId: 'string', analyte: 'string?' } },
+  {
+    name: 'get_patient_lab_results',
+    args: { patientId: 'string', analyte: 'string?', days: 'number?' },
+  },
   { name: 'search_patients', args: { query: 'string' } },
   { name: 'search_across_patients', args: { query: 'string?', systolicMin: 'number?' } },
   { name: 'correlate_structured_data', args: { allergy: 'string?' } },
