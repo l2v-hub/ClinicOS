@@ -12,10 +12,17 @@ test('allergies question on the patient page → allergies tool, current-patient
   assert.equal(p.tools[0].args.patientId, P);
 });
 
-test('therapy question → therapies tool', () => {
-  const p = planQuery('Mostrami l’ultima terapia domiciliare.', { currentPatientId: P });
-  assert.equal(p.intent, 'therapies');
-  assert.equal(p.tools[0].tool, 'get_patient_therapies');
+test('current therapy reads the active plan and home therapy reads the historical chart', () => {
+  const current = planQuery('Mostrami la terapia in corso.', { currentPatientId: P });
+  assert.equal(current.intent, 'therapies');
+  assert.equal(current.tools[0].tool, 'get_patient_therapies');
+
+  const home = planQuery('Mostrami l’ultima terapia domiciliare.', { currentPatientId: P });
+  assert.equal(home.intent, 'narrative_search');
+  assert.deepEqual(home.tools[0], {
+    tool: 'search_clinical_sections',
+    args: { patientId: P, sectionKey: 'ANAMNESIS', query: 'terapia domiciliare' },
+  });
 });
 
 test('search inside Anamnesi → narrative search with sectionKey', () => {
