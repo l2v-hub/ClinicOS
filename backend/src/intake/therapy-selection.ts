@@ -1,3 +1,4 @@
+import { parseTherapyLine, type ParsedTherapyRow } from './parse-discharge-therapy.js';
 import { AiExtractionError } from '../ai/types.js';
 import type { TherapyCreateInput } from '../therapies/therapy-create.js';
 import { normalizeGlucoseScaleProtocol } from '../therapies/glucose-scale.js';
@@ -189,19 +190,30 @@ export function validateDraftTherapySelection(data: Row, inputs: TherapyCreateIn
 }
 
 export function deferredTherapies(data: Row) {
+  const proposal = (row: Row): ParsedTherapyRow | undefined => {
+    const source = text(row.originalText);
+    if (!source || row.sourceOutdated === true || row.conflictDeferred === true) return;
+    const parsed = parseTherapyLine(source);
+    if (parsed.farmacoNome && (parsed.orari.length || parsed.quantita || parsed.tipo))
+      return parsed;
+  };
   return rows(data.terapiaImport)
     .filter((row) => row.excludedFromConfirm === true)
-    .map((row) => ({
-      name: text(row.farmacoNome) || 'Farmaco da verificare',
-      dose: text(row.dosaggio),
-      route: text(row.viaSomministrazione),
-      frequency: Array.isArray(row.giorni) ? row.giorni.map(text).join(', ') : '',
-      times: Array.isArray(row.orari) ? row.orari.map(text) : [],
-      notes:
-        text(row.originalText) ||
-        (row.structuredSource !== undefined
-          ? `Dati estratti automaticamente — confronta il documento: ${JSON.stringify(row.structuredSource)}`
-          : text(row.note)),
-      reason: 'Lasciata in bozza: non prescritta e non programmata',
-    }));
+    .map((row) => {
+      const prefill = proposal(row);
+      return {
+        name: text(row.farmacoNome) || 'Farmaco da verificare',
+        dose: text(row.dosaggio),
+        route: text(row.viaSomministrazione),
+        frequency: Array.isArray(row.giorni) ? row.giorni.map(text).join(', ') : '',
+        times: Array.isArray(row.orari) ? row.orari.map(text) : [],
+        notes:
+          text(row.originalText) ||
+          (row.structuredSource !== undefined
+            ? `Dati estratti automaticamente — confronta il documento: ${JSON.stringify(row.structuredSource)}`
+            : text(row.note)),
+        reason: 'Lasciata in bozza: non prescritta e non programmata',
+        ...(prefill ? { proposal: prefill } : {}),
+      };
+    });
 }

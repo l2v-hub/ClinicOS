@@ -94,7 +94,8 @@ interface Props {
    * Accesso diretto: vista (nuova o del ciclo 1), giorno, fascia e farmaco su cui atterrare; un
    * nuovo `requestId` riapplica lo stesso bersaglio.
    */
-  therapyTarget?: TherapyTarget & { requestId: number };
+  therapyTarget?: TherapyTarget & { requestId: number; prefill?: TherapyFormValue };
+  onPrescriptionSaved?: () => void;
   /** Current chart allergy revision; invalidates acknowledgement without losing the draft. */
   allergyRevision?: string;
   admissionDate?: string;
@@ -125,6 +126,7 @@ export function TerapiaFarmacologicaTab({
   operatoreNome,
   focusTherapyId,
   therapyTarget,
+  onPrescriptionSaved,
   allergyRevision = '',
   admissionDate,
 }: Props) {
@@ -405,6 +407,11 @@ export function TerapiaFarmacologicaTab({
     heading.focus({ preventScroll: true });
     heading.scrollIntoView({ block: 'center', behavior: 'instant' });
   }, [showForm, editId, view, canUpdateTherapy]);
+  useEffect(() => {
+    if (!therapyTarget?.prefill || view !== 'nuova' || !showForm) return;
+    const heading = formShellRef.current?.querySelector<HTMLElement>('h2');
+    heading?.focus();
+  }, [therapyTarget, view, showForm]);
   const formIssues = showForm && saveAttempted ? therapyFormIssues(form) : [];
   const resetSaveFeedback = () => {
     setSaveAttempted(false);
@@ -412,12 +419,12 @@ export function TerapiaFarmacologicaTab({
     setAllergyAcknowledgement(null);
   };
 
-  function openAdd() {
+  function openAdd(prefill?: TherapyFormValue) {
     resetSaveFeedback();
     setEditId(null);
-    const fields = pendingTherapyAdmissionDates(admissionDate);
+    const fields = prefill ? null : pendingTherapyAdmissionDates(admissionDate);
     automaticDates.current = fields ? { patientId: paziente.id, fields } : null;
-    setForm(emptyTherapyForm(admissionDate));
+    setForm(prefill ?? emptyTherapyForm(admissionDate));
     setShowForm(true);
   }
   function openCalendarCreate(date: string, time: string) {
@@ -550,6 +557,7 @@ export function TerapiaFarmacologicaTab({
       createKey.reset();
       closeForm();
       await reloadAfterChange();
+      onPrescriptionSaved?.();
       // Il farmaco salvato si vede subito nell'elenco del calendario, aperto.
       setView('calendario');
       rememberTherapyView(paziente.id, 'calendario');
@@ -653,7 +661,8 @@ export function TerapiaFarmacologicaTab({
     });
     setView(landing.view);
     if (landing.historyStatus) setHistoryStatus(landing.historyStatus);
-    if (landing.view === 'nuova' && !showForm) openAdd();
+    if (landing.view === 'nuova' && (therapyTarget.prefill || !showForm))
+      openAdd(therapyTarget.prefill);
     setCalendarFocus(
       landing.openDose && (therapyTarget.date || therapyTarget.fascia)
         ? {

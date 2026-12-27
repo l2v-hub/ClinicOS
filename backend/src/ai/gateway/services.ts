@@ -6,6 +6,7 @@ import { LAB_DOCUMENT_TYPES } from '../upload/patient-lab-reports.js';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
 import { object } from '../upload/pages/model.js';
+import { facilityDate } from '../../lib/facility-time.js';
 import { assessmentAccessForAi, assessmentDocumentSql } from '../../assessments/document-access.js';
 import {
   NARRATIVE_SECTION_KEYS,
@@ -1253,11 +1254,28 @@ export async function getPatientLabResults(
   patientId: string,
   analyte: unknown,
   ctx: UserContext,
+  days?: unknown,
 ): Promise<SourcedResult<unknown[]> & { truncated: boolean }> {
   assertTenant(ctx);
   if (!patientId) throw new GatewayError('bad_request', 'Seleziona un paziente.');
   assertPatientAllowed(ctx, patientId);
   const filter = typeof analyte === 'string' ? normalizeSearchText(analyte.slice(0, 100)) : '';
+  const electrolytes = /^(?:elettroliti|ionogramma)$/.test(filter);
+  const isMatch = (name: string) => {
+    const normalized = normalizeSearchText(name);
+    if (electrolytes)
+      return /\b(?:sodio|natriemia|potassio|potassiemia|kaliemia|cloro|cloruri|cloremia|calcio|calcemia|magnesio|magnesiemia|fosfato|fosforo|fosforemia|bicarbonato|bicarbonati|na|k|cl|ca|mg|hco3)\b/.test(
+        normalized,
+      );
+    return !filter || normalized.includes(filter);
+  };
+  const last = facilityDate();
+  const first =
+    typeof days === 'number' && Number.isInteger(days) && days > 0
+      ? new Date(Date.parse(`${last}T00:00:00Z`) - (Math.min(days, 90) - 1) * 86_400_000)
+          .toISOString()
+          .slice(0, 10)
+      : null;
   const documents = await prisma.patientDocument.findMany({
     where: {
       patientId,
@@ -1277,11 +1295,7 @@ export async function getPatientLabResults(
       const reportDate = report.date;
       return report.rows
         .map(object)
-        .filter(
-          (row) =>
-            typeof row.name === 'string' &&
-            (!filter || normalizeSearchText(row.name).includes(filter)),
-        )
+        .filter((row) => typeof row.name === 'string' && isMatch(row.name))
         .map((row) => ({
           date: (typeof row.date === 'string' && row.date) || reportDate,
           name: row.name,
@@ -1290,7 +1304,8 @@ export async function getPatientLabResults(
           reference: row.reference,
           report: doc.originalName,
           documentId: doc.id,
-        }));
+        }))
+        .filter(({ date }) => !first || (date >= first && date <= last));
     })
     .sort((a, b) => b.date.localeCompare(a.date));
   const data = result.slice(0, 50);

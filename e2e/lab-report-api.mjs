@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import app from '../backend/src/app.js';
+import { facilityDate } from '../backend/src/lib/facility-time.js';
 import { getPatientLabResults } from '../backend/src/ai/gateway/services.js';
 import { assistantQuery } from '../backend/src/ai/assistant/service.js';
 import { defaultTenant } from '../backend/src/ai/gateway/context.js';
@@ -27,6 +28,7 @@ const runtime = createServer(async (req, res) => {
       job_id: String(jobs.size + 1),
       status: 'created',
       input_hash: input.input_hash,
+      source: input.external_job_id,
       attempt: 0,
     };
     jobs.set(job.job_id, job);
@@ -40,10 +42,15 @@ const runtime = createServer(async (req, res) => {
     job.attempt = 1;
     job.data =
       input.mode === 'ocr'
-        ? {
-            rawText:
-              'Prelievo 07/11/2026\nCreatinina 1,20 mg/dL 0,7–1,3\nPrelievo 08/11/2026\nCreatinina 1,31 mg/dL 0,7–1,3',
-          }
+        ? job.source?.startsWith('therapy-plan:')
+          ? {
+              rawText:
+                'Piano terapeutico\nALFA CPR 500 MG (OS) 1 Cpr ore 08:00 e 20:00\nBETA 4000 UI (SC) 1 fiala ore 08:00',
+            }
+          : {
+              rawText:
+                'Prelievo 07/11/2026\nCreatinina 1,20 mg/dL 0,7–1,3\nPrelievo 08/11/2026\nCreatinina 1,31 mg/dL 0,7–1,3',
+            }
         : {
             date: '',
             rows: [
@@ -172,6 +179,51 @@ try {
     (await retainedTherapy.json()).deferredTherapies.map((row) => row.name),
     ['QA Solo cartella'],
   );
+  await prisma.patientNarrativeSection.create({
+    data: {
+      patientId,
+      sectionKey: 'THERAPY',
+      originalText:
+        'Terapia domiciliare\nGAMMA CPR 10 MG (OS) 1 Cpr ore 18:00\nPiano terapeutico\nALFA CPR 500 MG (OS) 1 Cpr ore 08:00 e 20:00',
+    },
+  });
+  const planned = await fetch(`${root}/patients/${patientId}/intake-review`, {
+    headers: headers(patientId),
+  });
+  assert.equal(planned.status, 200);
+  const reviewRows = (await planned.json()).deferredTherapies;
+  assert.ok(!reviewRows.some((row) => row.name === 'GAMMA'));
+  const alpha = reviewRows.find((row) => row.name === 'ALFA');
+  assert.deepEqual(alpha?.proposal.orari, ['08:00', '20:00']);
+  assert.equal(alpha.proposal.quantita, '1 Cpr');
+  const sourceDoc = await prisma.patientDocument.create({
+    data: {
+      patientId,
+      documentType: 'piano_terapeutico',
+      originalName: 'Piano sintetico.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 9,
+      sha256: 'qa-plan-only',
+      dataBase64: 'JVBERi0xLjQK',
+    },
+  });
+  const planPath = (pid) =>
+    `${root}/patients/${pid}/documents/${sourceDoc.id}/therapy-plan/extract`;
+  assert.equal(
+    (await fetch(planPath(other), { method: 'POST', headers: headers(other) })).status,
+    404,
+  );
+  const docPlan = await fetch(planPath(patientId), { method: 'POST', headers: headers(patientId) });
+  assert.equal(docPlan.status, 200, await docPlan.clone().text());
+  const beta = (await docPlan.json()).deferredTherapies.find((row) => row.name === 'BETA');
+  assert.deepEqual(beta?.proposal.orari, ['08:00']);
+  assert.equal(beta.proposal.dosaggio, '4000 UI');
+  assert.equal(
+    await prisma.patientTherapy.count({
+      where: { patientId, farmacoNome: { in: ['ALFA', 'BETA'] } },
+    }),
+    0,
+  );
   const incomplete = await prisma.patientTherapy.create({
     data: {
       patientId,
@@ -277,6 +329,39 @@ try {
   await assert.rejects(
     () => getPatientLabResults(other, 'creatinina', ctx),
     /not accessible|scope|ambito|autorizz/i,
+  );
+  await prisma.patientDocument.create({
+    data: {
+      patientId,
+      originalName: 'Elettroliti sintetici.pdf',
+      documentType: 'esame',
+      mimeType: 'application/pdf',
+      sizeBytes: 9,
+      sha256: 'qa-electrolytes',
+      dataBase64: 'JVBERi0xLjQK',
+      labReport: {
+        status: 'confirmed',
+        date: '',
+        rows: [
+          { date: facilityDate(), name: 'Sodio', value: '139', unit: 'mmol/L' },
+          { date: facilityDate(), name: 'Potassio', value: '4,0', unit: 'mmol/L' },
+          { date: '1999-11-07', name: 'Sodio', value: '141', unit: 'mmol/L' },
+          { date: facilityDate(), name: 'Emoglobina', value: '13', unit: 'g/dL' },
+        ],
+      },
+    },
+  });
+  const trend = await assistantQuery('Fammi vedere gli elettroliti nell’ultimo mese', ctx, {
+    currentPatientId: patientId,
+  });
+  assert.equal(trend.intent, 'lab_results');
+  const table = trend.blocks.find((block) => block.type === 'table');
+  assert.deepEqual(
+    table.rows.map(({ name, value }) => [name, value]),
+    [
+      ['Sodio', '139'],
+      ['Potassio', '4,0'],
+    ],
   );
   console.log(
     'lab-report-api: exact slots, recovered original, dated draft and scoped Milo verified',

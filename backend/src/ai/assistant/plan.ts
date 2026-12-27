@@ -77,7 +77,7 @@ const CLINICAL_REFUSAL = [
 ];
 
 const LAB_ANALYTE =
-  /\b(emoglobina glicata|emoglobina|creatinina|colesterolo|trigliceridi|ematocrito|piastrine|leucociti|ferritina|sodio|potassio|transaminasi)\b/;
+  /\b(emoglobina glicata|emoglobina|creatinina|colesterolo|trigliceridi|ematocrito|piastrine|leucociti|ferritina|elettroliti|ionogramma|sodio|potassio|cloro|calcio|magnesio|fosforo|bicarbonati|transaminasi)\b/;
 export function isLabResultsRequest(question: string): boolean {
   const q = norm(question);
   if (/^\s*(?:registra|modifica|inserisci|aggiorna|cancella|elimina|prescrivi)\b/.test(q))
@@ -348,10 +348,18 @@ export function planQuery(question: string, ctx: PlanContext = {}): QueryPlan {
       ]);
     if (isLabResultsRequest(q)) {
       const analyte = LAB_ANALYTE.exec(q)?.[1];
+      const hasPeriod =
+        /\d{1,3}\s*giorni|\bmese\b|mensile|settiman|quindic|\boggi\b|ultime 24|ultimo giorno/.test(
+          q,
+        );
       return base('lab_results', [
         {
           tool: 'get_patient_lab_results',
-          args: { patientId: pid, ...(analyte ? { analyte } : {}) },
+          args: {
+            patientId: pid,
+            ...(analyte ? { analyte } : {}),
+            ...(hasPeriod ? { days: periodDays(q) } : {}),
+          },
         },
       ]);
     }
@@ -407,6 +415,13 @@ export function planQuery(question: string, ctx: PlanContext = {}): QueryPlan {
       return base('timeline', [{ tool: 'get_patient_timeline', args: { patientId: pid } }]);
     if (/appuntament\w*|agenda/.test(q))
       return base('appointments', [{ tool: 'get_patient_appointments', args: { patientId: pid } }]);
+    if (/\b(?:terapia|terapie|farmaci) domiciliar\w*\b/.test(q))
+      return base('narrative_search', [
+        {
+          tool: 'search_clinical_sections',
+          args: { patientId: pid, sectionKey: 'ANAMNESIS', query: 'terapia domiciliare' },
+        },
+      ]);
     // 016 F0: plurali/sinonimi (terapia/terapie/farmaco/farmaci/prescriz…)
     if (/terapi\w*|farmac\w*|prescriz\w*/.test(q))
       return base('therapies', [{ tool: 'get_patient_therapies', args: { patientId: pid } }]);

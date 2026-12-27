@@ -823,7 +823,7 @@ async function dispatch(
       };
     }
     case 'get_patient_lab_results':
-      return await svc.getPatientLabResults(pid, args.analyte, ctx);
+      return await svc.getPatientLabResults(pid, args.analyte, ctx, args.days);
     case 'search_documents': {
       const r = await svc.searchDocuments(args as never, ctx);
       return r;

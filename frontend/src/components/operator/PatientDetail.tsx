@@ -13,6 +13,8 @@ import { patientLocationLabel } from '../../lib/patientIdentity';
 import { PatientIdentifier } from '../shared/PatientIdentity';
 import { DemographicsStatus } from '../shared/DemographicsStatus';
 import { PatientIntakeReview } from './PatientIntakeReview';
+import { dischargeRowToTherapyForm } from '../shared/intake/dischargeTherapy';
+import type { TherapyFormValue } from './cartella/TherapyFormFields';
 import { PatientContacts } from './PatientContacts';
 import { WidgetGroup } from '../shared/WidgetGroup';
 import { ClinicalCard } from '../shared/ClinicalCard';
@@ -378,7 +380,7 @@ export function PatientDetail({
   // document, assessment, allergy table). Seeds the existing focus mechanisms; one request per
   // navigation, so opening the same item twice focuses it again.
   const [therapyTarget, setTherapyTarget] = useState<
-    (TherapyTarget & { requestId: number }) | null
+    (TherapyTarget & { requestId: number; prefill?: TherapyFormValue }) | null
   >(null);
   const [itemFocus, setItemFocus] = useState<{ selector: string; requestId: number } | null>(null);
   const handledTargetRef = useRef<number | null>(null);
@@ -2577,10 +2579,33 @@ export function PatientDetail({
         )}
         {current === 'terapia-farmacologica' && (
           <PatientIntakeReview
+            key={`${paziente.id}|${operatoreId}|${operatoreRole}`}
+            patientId={paziente.id}
+            operatorId={operatoreId}
+            operatorRole={operatoreRole}
+            onOpenSource={(documentId) => {
+              setArchiveFocus({ patientId: paziente.id, documentId });
+              switchTab('documenti');
+            }}
             state={intakeReview.state}
             onRetry={intakeReview.retry}
             onAdd={() => setTherapyTarget({ subView: 'nuova', requestId: performance.now() })}
             onOpenDocuments={() => switchTab('documenti')}
+            onReview={({ existingTherapyId, proposal }) => {
+              if (existingTherapyId) {
+                setTherapyTarget({
+                  subView: 'attivi',
+                  therapyId: existingTherapyId,
+                  requestId: performance.now(),
+                });
+              } else if (proposal) {
+                setTherapyTarget({
+                  subView: 'nuova',
+                  prefill: dischargeRowToTherapyForm(proposal),
+                  requestId: performance.now(),
+                });
+              }
+            }}
           />
         )}
         {current === 'moduli' && (
@@ -2635,6 +2660,7 @@ export function PatientDetail({
               therapyFocus?.patientId === paziente.id ? therapyFocus.therapyId : undefined
             }
             therapyTarget={therapyTarget ?? undefined}
+            onPrescriptionSaved={intakeReview.retry}
             allergyRevision={JSON.stringify([cartella.allergieStatus, cartella.allergie ?? []])}
             admissionDate={
               resolvePresaInCarico(cartella as CartellaPaziente & Record<string, unknown>)

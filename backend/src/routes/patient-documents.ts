@@ -31,6 +31,8 @@ import {
   listLabDocuments,
 } from '../ai/upload/patient-lab-reports.js';
 import { ImportSessionError } from '../ai/upload/pages/model.js';
+import { patientIntakeReview } from '../intake/patient-review.js';
+import { extractTherapyPlanDocument } from '../intake/therapy-plan-document.js';
 import { requirePatientScope } from '../patients/access.js';
 
 const router = Router();
@@ -369,6 +371,25 @@ router.post(
       res.json({ report });
     } catch (error) {
       sendLabError(error, res);
+    }
+  },
+);
+
+router.post(
+  '/:patientId/documents/:documentId/therapy-plan/extract',
+  requirePatientDocumentAccess,
+  async (req: AuthedRequest, res) => {
+    try {
+      const patientId = String(req.params.patientId);
+      const plan = await extractTherapyPlanDocument(patientId, String(req.params.documentId));
+      const review = await patientIntakeReview(patientId, req.operator!, plan);
+      res.json({ deferredTherapies: review.deferredTherapies });
+    } catch (error) {
+      if (error instanceof ImportSessionError || error instanceof AssessmentError) {
+        res.status(error.status).json({ error: error.message, code: error.code });
+        return;
+      }
+      res.status(500).json({ error: 'Impossibile leggere il piano terapeutico. Riprova.' });
     }
   },
 );
